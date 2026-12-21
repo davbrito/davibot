@@ -4,5 +4,11 @@
   "printWidth": 100,
   "sortPackageJson": false,
   "sortImports": true,
-  "ignorePatterns": ["dist/**", "node_modules/**", "apis.gen/**", "manifest.gen.ts"]
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    "apis.gen/**",
+    "manifest.gen.ts",
+    "test/fixtures/**"
+  ]
 }

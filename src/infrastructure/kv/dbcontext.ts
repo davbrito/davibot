@@ -4,8 +4,9 @@ import { AdminNotifierRepository } from "../repositories/admin-notifier.reposito
 import { RaeRepository } from "../repositories/rae-html.repository.ts";
 import { XkcdSubscriptionRepository } from "../repositories/xkcd-subscription.repository.ts";
 import { BotInfoRepository } from "./bot-info.ts";
+import type { RaeCache } from "./rae-cache.ts";
 import { SessionRepository } from "./session.ts";
-import { getDenoKv, getStorage } from "./storage.ts";
+import { getRaeCache, getStorage } from "./storage.ts";
 
 export class DbContext {
   readonly adminNotifier = new AdminNotifierRepository(this);
@@ -15,12 +16,12 @@ export class DbContext {
   readonly xkcdSubscription = new XkcdSubscriptionRepository(this);
 
   constructor(
-    private readonly denoKv: Deno.Kv,
-    private readonly storage: Storage,
+    readonly kv: Storage,
+    readonly raeCache: RaeCache,
   ) {}
 
   static async connect() {
-    return new DbContext(await getDenoKv(), getStorage());
+    return new DbContext(getStorage(), getRaeCache());
   }
 
   static async use<T>(callback: (db: DbContext) => T | Promise<T>): Promise<T> {
@@ -28,21 +29,8 @@ export class DbContext {
     return await callback(db);
   }
 
-  /** unstorage-backed store for bot info, sessions, admin IDs and xkcd. */
-  get kv(): Storage {
-    return this.storage;
-  }
-
-  /**
-   * Raw Deno KV connection. Used by the RAE HTML cache, which needs typed
-   * keys, atomic writes and 64 KiB chunks.
-   */
-  get rawKv(): Deno.Kv {
-    return this.denoKv;
-  }
-
   [Symbol.dispose]() {
-    // Connections are cached at module scope and shared between requests.
+    // Clients are cached at module scope and shared between requests.
   }
 
   async *listKVKeys(prefix: string) {

@@ -33,6 +33,7 @@
     "@std/fmt": "jsr:^1.0.10",
     "@std/random": "jsr:^0.1.5",
     "@std/streams": "jsr:^1.2.0",
+    "@upstash/redis": "^1.41.1",
     "cheerio": "^1.2.0",
     "commander": "^15.1.0",
     "grammy": "^1.48.0",

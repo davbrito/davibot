@@ -209,6 +209,9 @@ importers:
       '@std/streams':
         specifier: jsr:^1.2.0
         version: '@jsr/std__streams@1.2.0'
+      '@upstash/redis':
+        specifier: ^1.41.1
+        version: 1.41.1
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -235,7 +238,7 @@ importers:
         version: 3.0.1
       unstorage:
         specifier: 1.17.6
-        version: 1.17.6
+        version: 1.17.6(@upstash/redis@1.41.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1041,6 +1044,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@upstash/redis@1.41.1':
+    resolution: {integrity: sha512-HT5ixMRbylOM058GETYbh1DKV0Q5qL5bRf7YpOzpp3VR2YZNoYqsWznPvFWNFQEBTPcGANWoCDvA1+M2f6ub4w==}
 
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
@@ -2354,6 +2360,10 @@ snapshots:
     dependencies:
       csstype: 3.2.4
 
+  '@upstash/redis@1.41.1':
+    dependencies:
+      uncrypto: 0.1.3
+
   '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
@@ -2930,7 +2940,7 @@ snapshots:
 
   universal-user-agent@7.0.3: {}
 
-  unstorage@1.17.6:
+  unstorage@1.17.6(@upstash/redis@1.41.1):
     dependencies:
       anymatch: 3.1.3
       chokidar: 5.0.0
@@ -2940,6 +2950,8 @@ snapshots:
       node-fetch-native: 1.6.7
       ofetch: 1.5.1
       ufo: 1.6.4
+    optionalDependencies:
+      '@upstash/redis': 1.41.1
 
   vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16):
     dependencies:

@@ -125,14 +125,15 @@ export async function retrieveWordDefinitionUsecase({
       return { title, acepciones };
     });
 
+  const etimologiaNode = $(acepcion).find(ETIMOLOGY_SELECTOR).first();
+  const etimologia = etimologiaNode.length
+    ? reformatNodeList(etimologiaNode.contents().toArray(), {}, $)
+    : null;
+
   return {
     url,
     word,
-    etimologia: reformatNodeList(
-      $(acepcion).find(ETIMOLOGY_SELECTOR).first().contents().toArray(),
-      {},
-      $,
-    ),
+    etimologia,
     definiciones: definiciones,
     more,
     hasMore: !!more.length,

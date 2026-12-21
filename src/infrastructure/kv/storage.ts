@@ -1,25 +1,59 @@
+import { Redis } from "@upstash/redis";
 import { createStorage, type Storage } from "unstorage";
-import denoKVDriver from "unstorage/drivers/deno-kv";
+import upstashDriver from "unstorage/drivers/upstash";
 
-let kvPromise: Promise<Deno.Kv> | undefined;
+import { RaeCache } from "./rae-cache.ts";
 
-/**
- * Single Deno KV connection shared by the raw KV users (RAE cache) and the
- * unstorage driver. It lives for the whole isolate.
- */
-export function getDenoKv(): Promise<Deno.Kv> {
-  return (kvPromise ??= Deno.openKv(process.env.DENO_KV_URL));
+interface RedisCredentials {
+  url: string;
+  token: string;
+}
+
+function getRedisCredentials(): RedisCredentials {
+  const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  if (!url || !token) {
+    throw new Error(
+      "Missing Upstash Redis credentials: set KV_REST_API_URL/KV_REST_API_TOKEN " +
+        "(or UPSTASH_REDIS_REST_URL/UPSTASH_REDIS_REST_TOKEN)",
+    );
+  }
+
+  return { url, token };
+}
+
+let redisClient: Redis | undefined;
+
+/** Shared Upstash REST client for the RAE HTML cache. */
+export function getRedis(): Redis {
+  if (!redisClient) {
+    redisClient = new Redis(getRedisCredentials());
+  }
+  return redisClient;
+}
+
+let raeCache: RaeCache | undefined;
+
+/** Shared RAE cache wrapper around {@link getRedis}. */
+export function getRaeCache(): RaeCache {
+  return (raeCache ??= new RaeCache(getRedis()));
 }
 
 let storage: Storage | undefined;
 
 /**
- * unstorage facade for the small key-value stores (bot info, sessions, admin
- * IDs and xkcd subscriptions). The RAE HTML cache stays on raw Deno KV because
- * its 64 KiB chunking and atomic writes do not map to a single unstorage value.
+ * Shared unstorage instance backed by Upstash Redis for bot info, sessions,
+ * admin IDs and xkcd subscriptions.
  */
 export function getStorage(): Storage {
-  return (storage ??= createStorage({
-    driver: denoKVDriver({ openKv: getDenoKv }),
-  }));
+  if (!storage) {
+    storage = createStorage({
+      driver: upstashDriver({
+        ...getRedisCredentials(),
+        scanCount: 1000,
+      }),
+    });
+  }
+  return storage;
 }

@@ -1,6 +1,3 @@
-import { toText } from "@std/streams";
-import { FixedChunkStream } from "@std/streams/unstable-fixed-chunk-stream";
-
 import { UpstreamUnavailableError } from "../../errors.ts";
 import type { DbContext } from "../kv/dbcontext.ts";
 
@@ -26,32 +23,11 @@ function errorMessage(error: unknown): string {
 
 export class RaeRepository {
   constructor(private readonly db: DbContext) {}
-  private static readonly MAX_BYTE_SIZE = 65_536;
-  private static readonly CACHE_EXPIRE_TIME = 1000 * 60 * 60 * 24; // 24 hours
   public static readonly PREFIX = "rae-cache";
-
-  #list(word?: string) {
-    return this.db.rawKv.list<Uint8Array<ArrayBuffer>>({
-      prefix: word ? [RaeRepository.PREFIX, word] : [RaeRepository.PREFIX],
-    });
-  }
-
-  #getAsStream(word: string) {
-    const entries = this.#list(word);
-    const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
-      async start(controller) {
-        for await (const entry of entries) {
-          controller.enqueue(entry.value);
-        }
-        controller.close();
-      },
-    });
-    return stream.pipeThrough(new TextDecoderStream());
-  }
 
   async #getFromCache(word: string) {
     try {
-      return await toText(this.#getAsStream(word));
+      return await this.db.raeCache.get(word);
     } catch (error) {
       console.error("Failed to get cached word", {
         word,
@@ -61,38 +37,14 @@ export class RaeRepository {
     }
   }
 
-  async #setCache(word: string, value: ReadableStream<Uint8Array>) {
+  async #setCache(word: string, html: string) {
     try {
-      const kv = this.db.rawKv;
-
-      const op = kv.atomic();
-      await this.#delete(op, word);
-
-      let currentIndex = 0;
-
-      await value.pipeThrough(new FixedChunkStream(RaeRepository.MAX_BYTE_SIZE)).pipeTo(
-        new WritableStream({
-          write(chunk) {
-            op.set([RaeRepository.PREFIX, word, currentIndex++], chunk, {
-              expireIn: RaeRepository.CACHE_EXPIRE_TIME,
-            });
-          },
-          async close() {
-            await op.commit();
-          },
-        }),
-      );
+      await this.db.raeCache.set(word, html);
     } catch (error) {
       console.error("Failed to cache word", {
         word,
         error: errorMessage(error),
       });
-    }
-  }
-
-  async #delete(op: Deno.AtomicOperation, word?: string) {
-    for await (const entry of this.#list(word)) {
-      op.check(entry).delete(entry.key);
     }
   }
 
@@ -138,25 +90,13 @@ export class RaeRepository {
     if (cached) return { url, html: cached };
 
     const response = await this.#fetchWord(word, url);
-
-    // Start the chunked cache write while the body is being read, but do not
-    // return until it settles. That keeps the cache from being cut off when
-    // the request finishes.
-    const cacheResponse = response.clone();
-    const cachePromise = cacheResponse.body
-      ? this.#setCache(word, cacheResponse.body)
-      : Promise.resolve();
-
     const html = await response.text();
-    await cachePromise;
+    await this.#setCache(word, html);
 
     return { url, html };
   }
 
   async clearCache() {
-    const kv = this.db.rawKv;
-    const op = kv.atomic();
-    await this.#delete(op);
-    await op.commit();
+    await this.db.raeCache.clearCache();
   }
 }
