@@ -1,9 +1,9 @@
 import { withApis } from "$interfaces/middlewares/api.middleware.ts";
 import { react } from "$interfaces/middlewares/react.middleware.tsx";
 import { autoRetry } from "@grammyjs/auto-retry";
-import { hydrate } from "@grammyjs/hydrate/plugin.ts";
-import type { UserFromGetMe } from "@grammyjs/types";
+import { hydrate } from "@grammyjs/hydrate";
 import { Api, Bot } from "grammy";
+import type { BotFullInfo } from "grammy/types";
 import { generateUpdateMiddleware } from "telegraf-middleware-console-time";
 
 import { BOT_TOKEN, runAsWebhook } from "../config.ts";
@@ -20,7 +20,7 @@ export function getApi() {
   return new Api(BOT_TOKEN);
 }
 
-export function getBot(initialBotInfo?: UserFromGetMe, author?: string) {
+export function getBot(initialBotInfo?: BotFullInfo, author?: string) {
   if (author !== undefined) botAuthor = author;
 
   if (bot) return bot;

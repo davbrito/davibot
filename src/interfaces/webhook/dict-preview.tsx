@@ -42,7 +42,7 @@ export async function renderDictPreview(
       palabra: word,
       botUserName: "test_bot",
       acepcionIndex: 0,
-    })
+    }),
   );
 
   if (!result || result.sugerencias) {
@@ -86,7 +86,9 @@ export async function renderDictPreview(
                   <dt>
                     <b>{item.title}</b>
                   </dt>
-                  {item.acepciones.map((acepcion, aindex) => <dd key={aindex}>{acepcion}</dd>)}
+                  {item.acepciones.map((acepcion, aindex) => (
+                    <dd key={aindex}>{acepcion}</dd>
+                  ))}
                 </Fragment>
               ))}
             </dl>

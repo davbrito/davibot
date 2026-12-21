@@ -11,9 +11,7 @@ export class SessionRepository {
   constructor(private readonly db: DbContext) {}
 
   async getSessionRaw(key: string): Promise<InternalSessionData | undefined> {
-    const data = await this.db.kv.getItem<InternalSessionData>(
-      `${SESSION_PREFIX}${key}`,
-    );
+    const data = await this.db.kv.getItem<InternalSessionData>(`${SESSION_PREFIX}${key}`);
     return data ?? undefined;
   }
 
@@ -31,11 +29,7 @@ export class SessionRepository {
   }
 
   async *listSessionsRaw(): AsyncIterable<[string, InternalSessionData]> {
-    for await (
-      const [key, value] of this.db.listKVPairs<InternalSessionData>(
-        SESSION_PREFIX,
-      )
-    ) {
+    for await (const [key, value] of this.db.listKVPairs<InternalSessionData>(SESSION_PREFIX)) {
       yield [key.slice(SESSION_PREFIX.length), value];
     }
   }

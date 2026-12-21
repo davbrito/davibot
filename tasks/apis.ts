@@ -1,6 +1,8 @@
-import { createClient, type UserConfig } from "@hey-api/openapi-ts";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+
+import { createClient, type UserConfig } from "@hey-api/openapi-ts";
+
 import { projectRoot } from "./constants.ts";
 
 export async function generateApis() {

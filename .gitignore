@@ -3,6 +3,7 @@ images/
 logs.txt
 .env
 .env.*
+!.env.example
 
 node_modules/
 
@@ -19,3 +20,4 @@ apis.gen/
 kview/
 .cloudflare/
 .wrangler/
+.vercel/

@@ -28,9 +28,7 @@ export class XkcdSubscriptionRepository {
   async *getSubscribedChatIds() {
     const seen = new Set<number>();
 
-    for await (
-      const [key, value] of this.db.listKVPairs<boolean>(PREFIX)
-    ) {
+    for await (const [key, value] of this.db.listKVPairs<boolean>(PREFIX)) {
       const chatId = parseInt(key.slice(PREFIX.length), 10);
       if (Number.isNaN(chatId)) continue;
 
@@ -40,11 +38,9 @@ export class XkcdSubscriptionRepository {
 
     // Keep sending to subscribers stored with the old numeric key until the
     // lazy migration or `deno task migrate-kv` moves them.
-    for await (
-      const { key, value } of this.db.rawKv.list<boolean>({
-        prefix: LEGACY_PREFIX,
-      })
-    ) {
+    for await (const { key, value } of this.db.rawKv.list<boolean>({
+      prefix: LEGACY_PREFIX,
+    })) {
       const chatId = key[1];
       if (typeof chatId === "number" && !seen.has(chatId) && value) {
         seen.add(chatId);

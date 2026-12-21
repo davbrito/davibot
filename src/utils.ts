@@ -4,7 +4,10 @@ import type { Bot } from "grammy";
 import { BOT_TOKEN } from "./config.ts";
 import type { AppContextType } from "./context.ts";
 
-export async function logStart(bot: Bot<AppContextType>, addr?: Deno.NetAddr) {
+export async function logStart(
+  bot: Bot<AppContextType>,
+  addr?: { hostname: string; port: number },
+) {
   await bot.init();
   console.log(
     brightBlack("Connected to telegram"),

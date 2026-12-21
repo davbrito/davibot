@@ -6,10 +6,7 @@ import type { AppContextType } from "../../context.ts";
 import { UpstreamUnavailableError } from "../../errors.ts";
 import { notifyAdmin } from "../../infrastructure/helpers/notify-admin.ts";
 
-export async function errorBoundary(
-  error: BotError<AppContextType>,
-  _next: NextFunction,
-) {
+export async function errorBoundary(error: BotError<AppContextType>, _next: NextFunction) {
   const { ctx } = error;
 
   // Upstream outages (e.g. dle.rae.es replying with a Cloudflare challenge) are
@@ -42,11 +39,7 @@ export async function errorBoundary(
   }
 }
 
-function UpstreamErrorMessage({
-  error,
-}: {
-  error: UpstreamUnavailableError;
-}): ReactNode {
+function UpstreamErrorMessage({ error }: { error: UpstreamUnavailableError }): ReactNode {
   return (
     <>
       {"No he podido consultar la RAE ahora mismo. Vuelve a intentarlo en unos minutos."}

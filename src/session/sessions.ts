@@ -14,10 +14,8 @@ const sessionDataSchema = z.looseObject({
 
 export type SessionData = z.infer<typeof sessionDataSchema>;
 
-export type SessionManagerFlavor<C extends Context> =
-  & C
-  & LazySessionFlavor<SessionData>
-  & {
+export type SessionManagerFlavor<C extends Context> = C &
+  LazySessionFlavor<SessionData> & {
     sessionManager: SessionManager;
   };
 
@@ -80,9 +78,7 @@ class KvAdapter implements StorageAdapter<InternalSessionData> {
   }
 
   has(key: string): Promise<boolean> {
-    const result = DbContext.use((db) => db.session.getSessionRaw(key)).then(
-      Boolean,
-    );
+    const result = DbContext.use((db) => db.session.getSessionRaw(key)).then(Boolean);
     return result;
   }
   async *readAllKeys(): AsyncIterable<string> {
@@ -98,9 +94,7 @@ class KvAdapter implements StorageAdapter<InternalSessionData> {
       yield value;
     }
   }
-  async *readAllEntries(): AsyncIterable<
-    [key: string, value: InternalSessionData]
-  > {
+  async *readAllEntries(): AsyncIterable<[key: string, value: InternalSessionData]> {
     using db = await DbContext.connect();
     yield* db.session.listSessionsRaw();
   }

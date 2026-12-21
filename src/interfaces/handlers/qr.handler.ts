@@ -21,10 +21,9 @@ export async function qrCommandHandler(ctx: CommandContext<AppContextType>) {
   const knownFormats = [...imageFormats, "svg", "eps"];
 
   if (!knownFormats.includes(options.format)) {
-    await ctx.reply(
-      `Formato desconhecido. Formatos suportados: ${knownFormats.join(", ")}`,
-      { reply_to_message_id: msg_id },
-    );
+    await ctx.reply(`Formato desconhecido. Formatos suportados: ${knownFormats.join(", ")}`, {
+      reply_to_message_id: msg_id,
+    });
   } else if (!imageFormats.includes(options.format)) {
     const linkEmoji = String.fromCodePoint(0x1f517);
     await ctx.reply(`${linkEmoji} ${qrCodeUrl}`, {
@@ -40,15 +39,8 @@ function qrCommand(text: string) {
   const command = new Command()
     .option("-m, --margin <number>", "Margin around the QR code")
     .option("-c, --color <hex>", "Color of the QR code in hex format")
-    .option(
-      "-b, --bgcolor <hex>",
-      "Background color of the QR code in hex format",
-    )
-    .option(
-      "-f, --format <format>",
-      "Image format (png, jpg, webp, gif, svg, eps)",
-      "png",
-    )
+    .option("-b, --bgcolor <hex>", "Background color of the QR code in hex format")
+    .option("-f, --format <format>", "Image format (png, jpg, webp, gif, svg, eps)", "png")
     .argument("<value>", "Value to encode in the QR code")
     .parse(argv, { from: "user" });
 
@@ -71,9 +63,7 @@ function getQrUrl(value: string, options: QrOptions): string {
   if (options.color) searchParams.set("color", options.color);
   if (options.bgcolor) searchParams.set("bgcolor", options.bgcolor);
 
-  return (
-    "https://api.qrserver.com/v1/create-qr-code/?" + searchParams.toString()
-  );
+  return "https://api.qrserver.com/v1/create-qr-code/?" + searchParams.toString();
 }
 
 function parseToArgv(text: string): string[] {

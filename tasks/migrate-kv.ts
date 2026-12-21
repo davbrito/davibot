@@ -11,11 +11,9 @@ import { DbContext } from "../src/infrastructure/kv/dbcontext.ts";
 const db = await DbContext.connect();
 const legacy: Array<[number, boolean]> = [];
 
-for await (
-  const { key, value } of db.rawKv.list<boolean>({
-    prefix: ["xkcd_subscription"],
-  })
-) {
+for await (const { key, value } of db.rawKv.list<boolean>({
+  prefix: ["xkcd_subscription"],
+})) {
   const chatId = key[1];
   if (typeof chatId === "number") {
     legacy.push([chatId, value]);
@@ -35,4 +33,4 @@ console.log(`Migrated ${legacy.length} legacy xkcd subscription(s).`);
 
 // The storage and raw KV share one connection; dispose closes it.
 await db.kv.dispose();
-Deno.exit(0);
+process.exit(0);

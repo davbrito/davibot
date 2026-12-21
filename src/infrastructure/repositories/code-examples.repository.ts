@@ -10,9 +10,7 @@ export async function fetchCodeExample(lang: string) {
     per_page: 5,
   });
 
-  const repoNames = repos.data.items
-    .map((item) => item.full_name)
-    .sort(() => Math.random() - 0.5);
+  const repoNames = repos.data.items.map((item) => item.full_name).sort(() => Math.random() - 0.5);
 
   if (repoNames.length) {
     const { data } = await octokit.request("GET /search/code", {
@@ -31,15 +29,12 @@ export async function fetchCodeExample(lang: string) {
 
     const owner = item.repository.owner.login;
     const repo = item.repository.name;
-    const code = await octokit.request(
-      "GET /repos/{owner}/{repo}/contents/{path}",
-      {
-        mediaType: { format: "raw" },
-        owner,
-        repo,
-        path: item.path,
-      },
-    );
+    const code = await octokit.request("GET /repos/{owner}/{repo}/contents/{path}", {
+      mediaType: { format: "raw" },
+      owner,
+      repo,
+      path: item.path,
+    });
 
     return { code: String(code.data), file: item };
   }

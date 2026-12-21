@@ -1,5 +1,5 @@
-import { NodeType } from "@b-fuze/deno-dom/wasm-noinit";
-import type { Element, Node } from "@b-fuze/deno-dom/wasm-noinit";
+import type { CheerioAPI } from "cheerio";
+import type { AnyNode, Element } from "domhandler";
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 
@@ -11,61 +11,44 @@ interface ReformatNodeOptions {
 }
 
 export function reformatNode(
-  node: Node,
+  node: AnyNode,
   ops: ReformatNodeOptions = {},
+  $: CheerioAPI,
 ): ReactNode {
-  const {
-    expandAbbreviations = true,
-    italicSelectors,
-    boldSelectors,
-    underlineSelectors,
-  } = ops;
+  const { expandAbbreviations = true, italicSelectors, boldSelectors, underlineSelectors } = ops;
 
-  if (node.nodeType === NodeType.COMMENT_NODE) return null;
+  if (node.type === "comment") return null;
 
-  if (node.nodeType === NodeType.TEXT_NODE) {
-    return node.textContent;
+  if (node.type === "text") {
+    return node.data;
   }
 
-  if (node.nodeType !== NodeType.ELEMENT_NODE) return null;
+  if (node.type !== "tag" && node.type !== "script" && node.type !== "style") {
+    return null;
+  }
   const element = node as Element;
+  const nodeName = element.name.toUpperCase();
 
-  if (["B", "I", "EM", "STRONG", "U", "A"].includes(element.nodeName)) {
-    const TagName = element.nodeName.toLowerCase() as
-      | "b"
-      | "i"
-      | "em"
-      | "strong"
-      | "u"
-      | "a";
+  if (["B", "I", "EM", "STRONG", "U", "A"].includes(nodeName)) {
+    const TagName = nodeName.toLowerCase() as "b" | "i" | "em" | "strong" | "u" | "a";
 
     const props: Record<string, any> = {};
     if (TagName === "a") {
-      props.href = element.getAttribute("href");
+      props.href = element.attribs.href;
     }
 
-    return (
-      <TagName {...props}>{reformatNodeList(node.childNodes, ops)}</TagName>
-    );
+    return <TagName {...props}>{reformatNodeList(element.children, ops, $)}</TagName>;
   }
 
-  const isItalic = italicSelectors?.some((selector) =>
-    element.matches(selector),
-  );
-  const isBold = boldSelectors?.some((selector) => element.matches(selector));
-  const isUnderline = underlineSelectors?.some((selector) =>
-    element.matches(selector),
-  );
+  const isItalic = italicSelectors?.some((selector) => $(element).is(selector));
+  const isBold = boldSelectors?.some((selector) => $(element).is(selector));
+  const isUnderline = underlineSelectors?.some((selector) => $(element).is(selector));
 
   const result: ReactNode = (() => {
-    if (
-      element.nodeName === "ABBR" &&
-      expandAbbreviations &&
-      element.getAttribute("title")
-    ) {
-      return element.getAttribute("title");
+    if (nodeName === "ABBR" && expandAbbreviations && element.attribs.title) {
+      return element.attribs.title;
     }
-    return reformatNodeList(element.childNodes, ops);
+    return reformatNodeList(element.children, ops, $);
   })();
 
   const tags = [
@@ -81,12 +64,13 @@ export function reformatNode(
 }
 
 export function reformatNodeList(
-  nodes: Iterable<Node> | null | undefined,
+  nodes: Iterable<AnyNode> | null | undefined,
   ops: ReformatNodeOptions = {},
+  $: CheerioAPI,
 ): ReactNode {
   if (!nodes) return null;
 
   return Array.from(nodes, (node, index) => (
-    <Fragment key={index}>{reformatNode(node, ops)}</Fragment>
+    <Fragment key={index}>{reformatNode(node, ops, $)}</Fragment>
   ));
 }

@@ -35,14 +35,10 @@ export async function xkcdCommandHandler(ctx: CommandContext<AppContextType>) {
   );
 }
 
-export async function toggleXkcdSubscriptionHandler(
-  ctx: CommandContext<AppContextType>,
-) {
+export async function toggleXkcdSubscriptionHandler(ctx: CommandContext<AppContextType>) {
   if (!ctx.from?.id) return;
 
-  const isSubscribed = await ctx.db.xkcdSubscription.toggleSubscription(
-    ctx.from.id,
-  );
+  const isSubscribed = await ctx.db.xkcdSubscription.toggleSubscription(ctx.from.id);
   if (isSubscribed) {
     await ctx.reply("You have subscribed to XKCD updates.");
   } else {

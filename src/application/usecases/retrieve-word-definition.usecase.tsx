@@ -1,6 +1,5 @@
 import type { DbContext } from "$infrastructure/kv/dbcontext.ts";
-import { DOMParser, initParser } from "@b-fuze/deno-dom/wasm-noinit";
-import type { Element } from "@b-fuze/deno-dom/wasm-noinit";
+import { load } from "cheerio";
 import { Fragment } from "react";
 
 import { reformatNode, reformatNodeList } from "../services/dom.tsx";
@@ -22,127 +21,121 @@ export async function retrieveWordDefinitionUsecase({
   acepcionIndex: number;
 }) {
   const { url, html } = await db.rae.getWordHtml(palabra);
-  const parser = await getParser();
-  const doc = parser.parseFromString(html, "text/html");
+  const $ = load(html);
 
-  if (!doc) return null;
+  const resultados = $("#resultados");
 
-  const resultados = doc.getElementById("resultados");
-
-  const acepciones = Array.from(
-    resultados?.querySelectorAll(ACEPTION_SELECTOR) ?? [],
-  );
+  const acepciones = resultados.find(ACEPTION_SELECTOR).toArray();
 
   const acepcion = acepciones[acepcionIndex] || acepciones[0];
-  const word = acepcion?.querySelector(TITLE_SELECTOR)?.textContent;
+  const word = acepcion ? $(acepcion).find(TITLE_SELECTOR).first().text() : "";
 
   if (!acepcion || !word) {
-    const itemList = doc.querySelector(".item-list");
-    if (!itemList) return null;
+    const itemList = $(".item-list");
+    if (!itemList.length) return null;
 
     return {
-      sugerencias: Array.from(
-        itemList.querySelectorAll(".n1"),
-        (sugerencia) => {
-          const link = (sugerencia as Element).querySelector("a");
-          const word = link?.getAttribute("href")?.replace("/", "");
+      sugerencias: itemList
+        .find(".n1")
+        .toArray()
+        .map((sugerencia) => {
+          const link = $(sugerencia).find("a").first();
+          const word = link.attr("href")?.replace("/", "");
           return {
             word: word,
-            label: sugerencia.textContent,
+            label: $(sugerencia).text(),
           };
-        },
-      ),
+        }),
     };
   }
 
-  const definiciones = Array.from(
-    acepcion.querySelectorAll("[class^=j]"),
-    (acepcion, index) => {
-      const itemFooter = acepcion.querySelector(
-        DEFINITION_ITEM_FOOTER_SELECTOR,
-      );
-      itemFooter?.remove();
-      itemFooter?.querySelectorAll(".c-word-list").forEach((node, index) => {
-        if (index) itemFooter?.insertBefore(doc.createTextNode("\n    "), node);
-        else itemFooter?.insertBefore(doc.createTextNode("    "), node);
+  const definiciones = $(acepcion)
+    .find("[class^=j]")
+    .toArray()
+    .map((definicion, index) => {
+      const itemFooter = $(definicion).find(DEFINITION_ITEM_FOOTER_SELECTOR).first();
+      itemFooter.remove();
+      itemFooter.find(".c-word-list").each((index, node) => {
+        $(node).before(index ? "\n    " : "    ");
       });
 
-      itemFooter?.querySelectorAll(".d").forEach((x) => {
-        x.append(doc.createTextNode(" "));
+      itemFooter.find(".d").each((_, x) => {
+        $(x).append(" ");
       });
 
-      itemFooter?.querySelectorAll(".sin").forEach((x) => {
-        const a = doc.createElement("a");
+      itemFooter.find(".sin").each((_, x) => {
+        const a = $("<a>");
         const url = `https://t.me/${encodeURIComponent(
           botUserName,
-        )}?text=${encodeURIComponent(`/rae ${x.textContent}`)}`;
-        a.setAttribute("href", url);
+        )}?text=${encodeURIComponent(`/rae ${$(x).text()}`)}`;
+        a.attr("href", url);
 
-        x.replaceWith(a);
-        a.appendChild(x);
+        $(x).replaceWith(a);
+        a.append(x);
       });
 
+      const footerNode = itemFooter[0];
       return (
         <Fragment key={index}>
-          {reformatNode(acepcion, {
-            expandAbbreviations: false,
-            italicSelectors: ["abbr.c", ".h"],
-            boldSelectors: [".n_acep", ".u"],
-          })}
-          {itemFooter && (
+          {reformatNode(
+            definicion,
+            {
+              expandAbbreviations: false,
+              italicSelectors: ["abbr.c", ".h"],
+              boldSelectors: [".n_acep", ".u"],
+            },
+            $,
+          )}
+          {footerNode && (
             <Fragment>
               {"\n"}
-              {reformatNode(itemFooter, {
-                expandAbbreviations: false,
-              })}
+              {reformatNode(
+                footerNode,
+                {
+                  expandAbbreviations: false,
+                },
+                $,
+              )}
             </Fragment>
           )}
         </Fragment>
       );
-    },
-  );
+    });
 
-  const more = Array.from(
-    acepcion.querySelectorAll(".k5,.k6") ?? [],
-    (node) => {
-      const title = reformatNode(node);
+  const more = $(acepcion)
+    .find(".k5,.k6")
+    .toArray()
+    .map((node) => {
+      const title = reformatNode(node, {}, $);
       const acepciones = [];
 
-      for (const x of node.nextElementSibling?.querySelectorAll(".m") ?? []) {
+      for (const x of $(node).next().find(".m").toArray() ?? []) {
         acepciones.push(
-          reformatNode(x, {
-            expandAbbreviations: false,
-            italicSelectors: ["abbr.c", ".h"],
-            boldSelectors: [".n_acep", ".u"],
-          }),
+          reformatNode(
+            x,
+            {
+              expandAbbreviations: false,
+              italicSelectors: ["abbr.c", ".h"],
+              boldSelectors: [".n_acep", ".u"],
+            },
+            $,
+          ),
         );
       }
       return { title, acepciones };
-    },
-  );
+    });
 
   return {
     url,
     word,
     etimologia: reformatNodeList(
-      acepcion.querySelector(ETIMOLOGY_SELECTOR)?.childNodes,
+      $(acepcion).find(ETIMOLOGY_SELECTOR).first().contents().toArray(),
+      {},
+      $,
     ),
     definiciones: definiciones,
     more,
     hasMore: !!more.length,
-    acepciones: acepciones.map(
-      (acepcion) => acepcion.querySelector(TITLE_SELECTOR)?.textContent ?? "",
-    ),
+    acepciones: acepciones.map((acepcion) => $(acepcion).find(TITLE_SELECTOR).first().text() ?? ""),
   };
 }
-
-const getParser = (() => {
-  let parser: DOMParser | undefined;
-  return async function getParser() {
-    if (!parser) {
-      await initParser();
-      parser = new DOMParser();
-    }
-    return parser;
-  };
-})();

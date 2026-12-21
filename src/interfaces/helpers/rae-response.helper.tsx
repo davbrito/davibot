@@ -40,10 +40,7 @@ export function createWordDefinitionResponse({
 export function createWordListInlineQueryResult(items: string[]) {
   return items.map((item) =>
     InlineQueryResultBuilder.article(`rae:${item}`, item, {
-      reply_markup: new InlineKeyboard().url(
-        "🔗",
-        `https://dle.rae.es/${encodeURI(item)}`,
-      ),
+      reply_markup: new InlineKeyboard().url("🔗", `https://dle.rae.es/${encodeURI(item)}`),
     }).text(item),
   );
 }

@@ -22,23 +22,15 @@ import {
   createWordNotFoundResponse,
 } from "../helpers/rae-response.helper.tsx";
 
-export async function raeMoreCallbackQueryHandler(
-  ctx: CallbackQueryContext<AppContextType>,
-) {
-  const { palabra, acepcion, pagina, edit } = readKeyboardCallbackQuery(
-    ctx.match[1] || "",
-  );
+export async function raeMoreCallbackQueryHandler(ctx: CallbackQueryContext<AppContextType>) {
+  const { palabra, acepcion, pagina, edit } = readKeyboardCallbackQuery(ctx.match[1] || "");
 
   await replyMore(ctx, acepcion, pagina, palabra, edit);
   await ctx.callbackQuery.answer();
 }
 
-export async function raeCallbackQueryHandler(
-  ctx: CallbackQueryContext<AppContextType>,
-) {
-  const { palabra, acepcion, edit } = readKeyboardCallbackQuery(
-    ctx.match[1] || "",
-  );
+export async function raeCallbackQueryHandler(ctx: CallbackQueryContext<AppContextType>) {
+  const { palabra, acepcion, edit } = readKeyboardCallbackQuery(ctx.match[1] || "");
   await replyWithWord({ ctx, palabra, acepcionIndex: acepcion, edit });
   await ctx.callbackQuery.answer();
 }
@@ -48,16 +40,12 @@ export async function raeCommandHandler(ctx: CommandContext<AppContextType>) {
   await replyWithWord({ ctx, palabra, acepcionIndex: 0, edit: false });
 }
 
-export async function raeInlineQueryHandler(
-  ctx: InlineQueryContext<AppContextType>,
-) {
+export async function raeInlineQueryHandler(ctx: InlineQueryContext<AppContextType>) {
   const palabra = ctx.match[1]!;
   const items = await searchDictionaryEntries(palabra);
   await ctx.inlineQuery.answer(createWordListInlineQueryResult(items), {
     is_personal: false,
-    button: !items.length
-      ? { text: "No se encontraron resultados" }
-      : undefined,
+    button: !items.length ? { text: "No se encontraron resultados" } : undefined,
   });
 }
 
@@ -97,7 +85,7 @@ async function replyWithWord({
   const result = await retrieveWordDefinitionUsecase({
     db: ctx.db,
     palabra,
-    botUserName: ctx.me.username,
+    botUserName: ctx.me.username ?? "",
     acepcionIndex,
   });
 
@@ -159,11 +147,7 @@ async function replyWithWord({
   } as const;
 
   if (editInlineMessageId) {
-    await ctx.api.editMessageTextInline(
-      editInlineMessageId,
-      htmlContent,
-      commonOptions,
-    );
+    await ctx.api.editMessageTextInline(editInlineMessageId, htmlContent, commonOptions);
   } else if (edit) {
     if (ctx.callbackQuery?.message) {
       await ctx.callbackQuery.message.editText(htmlContent, commonOptions);
@@ -193,7 +177,7 @@ async function replyMore(
   const result = await retrieveWordDefinitionUsecase({
     db: ctx.db,
     palabra,
-    botUserName: ctx.me.username,
+    botUserName: ctx.me.username ?? "",
     acepcionIndex,
   });
 
@@ -206,12 +190,7 @@ async function replyMore(
 
   const pageCount = Math.ceil((more?.length ?? 0) / PAGE_SIZE);
 
-  const inline_keyboard = createInlineKeyboardPagination(
-    acepcionIndex,
-    page,
-    palabra,
-    pageCount,
-  );
+  const inline_keyboard = createInlineKeyboardPagination(acepcionIndex, page, palabra, pageCount);
 
   if (isEdit) {
     if (ctx.callbackQuery?.message) {
@@ -226,14 +205,11 @@ async function replyMore(
       );
     }
   } else {
-    await ctx.replyWithReact(
-      <MoreContent more={more} page={page} pageCount={pageCount} />,
-      {
-        reply_to_message_id: ctx.callbackQuery?.message?.message_id,
-        link_preview_options: { is_disabled: true },
-        reply_markup: inline_keyboard,
-      },
-    );
+    await ctx.replyWithReact(<MoreContent more={more} page={page} pageCount={pageCount} />, {
+      reply_to_message_id: ctx.callbackQuery?.message?.message_id,
+      link_preview_options: { is_disabled: true },
+      reply_markup: inline_keyboard,
+    });
   }
 }
 

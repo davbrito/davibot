@@ -1,4 +1,4 @@
-import { toText, toTransformStream } from "@std/streams";
+import { toText } from "@std/streams";
 import { FixedChunkStream } from "@std/streams/unstable-fixed-chunk-stream";
 
 import { UpstreamUnavailableError } from "../../errors.ts";
@@ -37,15 +37,16 @@ export class RaeRepository {
   }
 
   #getAsStream(word: string) {
-    return ReadableStream.from(this.#list(word))
-      .pipeThrough(
-        toTransformStream(async function* (stream) {
-          for await (const entry of stream) {
-            yield entry.value;
-          }
-        }),
-      )
-      .pipeThrough(new TextDecoderStream());
+    const entries = this.#list(word);
+    const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      async start(controller) {
+        for await (const entry of entries) {
+          controller.enqueue(entry.value);
+        }
+        controller.close();
+      },
+    });
+    return stream.pipeThrough(new TextDecoderStream());
   }
 
   async #getFromCache(word: string) {
@@ -69,20 +70,18 @@ export class RaeRepository {
 
       let currentIndex = 0;
 
-      await value
-        .pipeThrough(new FixedChunkStream(RaeRepository.MAX_BYTE_SIZE))
-        .pipeTo(
-          new WritableStream({
-            write(chunk) {
-              op.set([RaeRepository.PREFIX, word, currentIndex++], chunk, {
-                expireIn: RaeRepository.CACHE_EXPIRE_TIME,
-              });
-            },
-            async close() {
-              await op.commit();
-            },
-          }),
-        );
+      await value.pipeThrough(new FixedChunkStream(RaeRepository.MAX_BYTE_SIZE)).pipeTo(
+        new WritableStream({
+          write(chunk) {
+            op.set([RaeRepository.PREFIX, word, currentIndex++], chunk, {
+              expireIn: RaeRepository.CACHE_EXPIRE_TIME,
+            });
+          },
+          async close() {
+            await op.commit();
+          },
+        }),
+      );
     } catch (error) {
       console.error("Failed to cache word", {
         word,

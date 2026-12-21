@@ -1,8 +1,6 @@
 import { createStorage, type Storage } from "unstorage";
 import denoKVDriver from "unstorage/drivers/deno-kv";
 
-import { DENO_KV_URL } from "../../config.ts";
-
 let kvPromise: Promise<Deno.Kv> | undefined;
 
 /**
@@ -10,7 +8,7 @@ let kvPromise: Promise<Deno.Kv> | undefined;
  * unstorage driver. It lives for the whole isolate.
  */
 export function getDenoKv(): Promise<Deno.Kv> {
-  return (kvPromise ??= Deno.openKv(DENO_KV_URL));
+  return (kvPromise ??= Deno.openKv(process.env.DENO_KV_URL));
 }
 
 let storage: Storage | undefined;

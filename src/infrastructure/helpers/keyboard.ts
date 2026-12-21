@@ -29,10 +29,7 @@ export function createInlineKeyboardPagination(
       );
     }
 
-    const pageSubset = range(
-      Math.max(0, page - 2),
-      Math.min(page + 3, pageCount),
-    );
+    const pageSubset = range(Math.max(0, page - 2), Math.min(page + 3, pageCount));
 
     for (const i of pageSubset) {
       inline_keyboard.text(

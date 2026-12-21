@@ -7,10 +7,7 @@ import type { Bot, CommandMiddleware, Composer } from "grammy";
 import type { AppContextType } from "../context.ts";
 
 type MaybePromise<T> = T | Promise<T>;
-export type SetupFunction = (
-  composer: AppComposer,
-  bot: Bot<AppContextType>,
-) => MaybePromise<void>;
+export type SetupFunction = (composer: AppComposer, bot: Bot<AppContextType>) => MaybePromise<void>;
 
 type AppComposer = Composer<AppContextType>;
 
@@ -45,8 +42,7 @@ export const setupCommands = async (
   composer.command("buildinfo", (ctx, next) => {
     if (ctx.isOwner) {
       ctx.reply(
-        "Build info:\n" +
-          codeBlock(JSON.stringify(manifest.buildMetadata, null, 2), "json"),
+        "Build info:\n" + codeBlock(JSON.stringify(manifest.buildMetadata, null, 2), "json"),
         { parse_mode: "MarkdownV2" },
       );
     } else {
@@ -153,5 +149,6 @@ function miscellaneousCommands(composer: AppComposer) {
   composer.on("edited_message", (ctx) =>
     ctx.reply("Ajá! Uldepasao! Editaste eto!", {
       reply_to_message_id: ctx.msg.message_id,
-    }));
+    }),
+  );
 }

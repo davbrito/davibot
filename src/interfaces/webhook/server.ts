@@ -22,7 +22,7 @@ interface HttpServerContext {
 }
 
 async function handleCacheFlush(req: Request, ctx: HttpServerContext) {
-  const { secret } = await req.json();
+  const { secret } = z.object({ secret: z.string() }).parse(await req.json());
   if (!ctx.auth.verify(secret)) {
     return Response.json({ error: "Invalid secret" }, { status: 403 });
   }
@@ -47,11 +47,7 @@ async function handleSetWebhook(req: Request, ctx: HttpServerContext) {
   }
 }
 
-export async function serveWebhook(
-  bot: Bot<AppContextType>,
-  BOT_SECRET: string,
-  port?: number,
-) {
+export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string, port?: number) {
   console.log(green("Running on webhook mode"));
   // Make sure botInfo is available before the first update arrives. `logStart`
   // initializes it too, but `onListen` is not awaited by Deno.serve.

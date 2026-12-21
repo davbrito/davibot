@@ -1,5 +1,4 @@
 import "$interfaces/jobs/controllers.ts";
-
 import { getBot } from "$infrastructure/bot.ts";
 import { setupCommands } from "$infrastructure/commands.ts";
 import { notifyAdmin } from "$infrastructure/helpers/notify-admin.ts";
@@ -21,17 +20,14 @@ async function main() {
   await setupCommands(new Composer(), bot, AUTHOR);
 
   bot.catch((error) => {
-    console.error(
-      'Error caught in "bot.catch":',
-      String(error) + "\n" + error.stack,
-    );
+    console.error('Error caught in "bot.catch":', String(error) + "\n" + error.stack);
     waitUntil(notifyAdmin(error.ctx.api, "bot.catch", error));
   });
 
   if (runAsWebhook) {
     if (!BOT_SECRET) {
       console.error("BOT_SECRET is required in webhook mode");
-      Deno.exit(1);
+      process.exit(1);
     }
     await serveWebhook(bot, BOT_SECRET);
   } else {
@@ -47,13 +43,13 @@ async function serveLongPolling(bot: Bot<AppContextType, Api<RawApi>>) {
   const gracefulShutdown = async () => {
     console.log("Shutting down gracefully...");
     await bot.stop();
-    Deno.exit();
+    process.exit();
   };
 
-  Deno.addSignalListener("SIGINT", gracefulShutdown);
-  Deno.addSignalListener("SIGTERM", gracefulShutdown);
-  addEventListener("unhandledrejection", gracefulShutdown);
-  addEventListener("error", gracefulShutdown);
+  process.on("SIGINT", gracefulShutdown);
+  process.on("SIGTERM", gracefulShutdown);
+  process.on("unhandledRejection", gracefulShutdown);
+  process.on("uncaughtException", gracefulShutdown);
   try {
     await bot.start({
       onStart: (info) => {
@@ -65,9 +61,9 @@ async function serveLongPolling(bot: Bot<AppContextType, Api<RawApi>>) {
   } catch (error) {
     console.error("Error starting bot:", error);
   } finally {
-    Deno.removeSignalListener("SIGINT", gracefulShutdown);
-    Deno.removeSignalListener("SIGTERM", gracefulShutdown);
-    removeEventListener("unhandledrejection", gracefulShutdown);
-    removeEventListener("error", gracefulShutdown);
+    process.off("SIGINT", gracefulShutdown);
+    process.off("SIGTERM", gracefulShutdown);
+    process.off("unhandledRejection", gracefulShutdown);
+    process.off("uncaughtException", gracefulShutdown);
   }
 }
