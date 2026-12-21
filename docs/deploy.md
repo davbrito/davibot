@@ -24,7 +24,7 @@ disabled otherwise.
 ## Local checks
 
 ```sh
-deno check --allow-import src/main.tsx
+deno check --allow-import src/main.ts
 deno lint src tasks
 deno task test
 deno task bundle # optional: local Deno bundle

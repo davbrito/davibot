@@ -12,7 +12,7 @@ program.parse();
 
 const { minify } = program.opts<{ minify: boolean }>();
 
-const entry = import.meta.resolve("../src/main.tsx");
+const entry = import.meta.resolve("../src/main.ts");
 const outdi = fileURLToPath(import.meta.resolve("../dist/"));
 
 const result = await Deno.bundle({
