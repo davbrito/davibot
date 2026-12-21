@@ -28,6 +28,7 @@
     "@grammyjs/auto-retry": "^2.0.2",
     "@grammyjs/hydrate": "^1.7.0",
     "@grammyjs/types": "^5.2.0",
+    "@hono/zod-validator": "^0.9.1",
     "@inquirer/prompts": "^10.0.1",
     "@octokit/core": "^7.0.8",
     "@std/fmt": "jsr:^1.0.10",

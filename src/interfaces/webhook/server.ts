@@ -8,6 +8,7 @@ import type { Api, RawApi } from "grammy";
 import { type Bot, webhookCallback } from "grammy";
 import { Hono } from "hono";
 import z from "zod";
+import { zValidator } from "@hono/zod-validator";
 
 import { DEBUG } from "../../config.ts";
 import type { AppContextType } from "../../context.ts";
@@ -21,8 +22,7 @@ interface HttpServerContext {
   info: Deno.ServeHandlerInfo<Deno.NetAddr>;
 }
 
-async function handleCacheFlush(req: Request, ctx: HttpServerContext) {
-  const { secret } = z.object({ secret: z.string() }).parse(await req.json());
+async function handleCacheFlush(secret: string, ctx: HttpServerContext) {
   if (!ctx.auth.verify(secret)) {
     return Response.json({ error: "Invalid secret" }, { status: 403 });
   }
@@ -47,7 +47,11 @@ async function handleSetWebhook(req: Request, ctx: HttpServerContext) {
   }
 }
 
-export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string, port?: number) {
+export async function serveWebhook(
+  bot: Bot<AppContextType>,
+  BOT_SECRET: string,
+  port?: number,
+) {
   console.log(green("Running on webhook mode"));
   // Make sure botInfo is available before the first update arrives. `logStart`
   // initializes it too, but `onListen` is not awaited by Deno.serve.
@@ -66,7 +70,11 @@ export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string,
     measureDuration(c.env.info.completed).catch(() => {});
     return next();
   });
-  app.post("/cache/flush", (c) => handleCacheFlush(c.req.raw, c.env));
+  app.post(
+    "/cache/flush",
+    zValidator("json", z.object({ secret: z.string() })),
+    (c) => handleCacheFlush(c.req.valid("json").secret, c.env),
+  );
   app.post("/webhook", (c) => handleSetWebhook(c.req.raw, c.env));
   app.post("/", async (c) => {
     const response = await handleUpdate(c);

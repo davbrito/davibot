@@ -194,6 +194,9 @@ importers:
       '@grammyjs/types':
         specifier: ^5.2.0
         version: 5.2.0
+      '@hono/zod-validator':
+        specifier: ^0.9.1
+        version: 0.9.1(hono@5.0.4)(zod@4.6.7)
       '@inquirer/prompts':
         specifier: ^10.0.1
         version: 10.0.1(@types/node@26.6.12)
@@ -477,6 +480,12 @@ packages:
 
   '@hey-api/types@0.1.4':
     resolution: {integrity: sha512-thWfawrDIP7wSI9ioT13I5soaaqB5vAPIiZmgD8PbeEVKNrkonc0N/Sjj97ezl7oQgusZmaNphGdMKipPO6IBg==}
+
+  '@hono/zod-validator@0.9.1':
+    resolution: {integrity: sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw==}
+    peerDependencies:
+      hono: '>=4.11.2'
+      zod: ^3.25.0 || ^4.0.0
 
   '@inquirer/ansi@3.0.0':
     resolution: {integrity: sha512-8pNussqb3nGqsQsCVy88QFufzJ6rd+S0oVbyGgAEnADlUgUGK2pmZa+jTKGLKLeaklgybN9e28ADhccrT/TAgQ==}
@@ -1986,6 +1995,11 @@ snapshots:
       '@hey-api/types': 0.1.4
 
   '@hey-api/types@0.1.4': {}
+
+  '@hono/zod-validator@0.9.1(hono@5.0.4)(zod@4.6.7)':
+    dependencies:
+      hono: 5.0.4
+      zod: 4.6.7
 
   '@inquirer/ansi@3.0.0': {}
 
