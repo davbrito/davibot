@@ -22,6 +22,6 @@
       "$application/*": ["./src/application/*"]
     }
   },
-  "include": ["api", "src", "tasks", "lib", "test", "manifest.gen.ts"],
+  "include": ["src", "tasks", "lib", "test", "manifest.gen.ts"],
   "exclude": ["node_modules", "dist"]
 }

@@ -24,7 +24,7 @@
     "fmt:check": "oxfmt --check",
     "test": "vitest run",
     "prebuild": "pnpm manifest",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit && tsdown"
   },
   "dependencies": {
     "@grammyjs/auto-retry": "^2.0.2",
@@ -62,6 +62,7 @@
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "prettier": "^3.10.3",
+    "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"

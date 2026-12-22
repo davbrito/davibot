@@ -1,7 +1,8 @@
 # Deployment
 
-The Vercel entry point is `api/index.ts` (Node.js 26, region `fra1`). `vercel.json` routes HTTP
-requests through Hono and schedules the daily XKCD job at 09:00 in `America/Caracas`.
+The Vercel project must use the **Hono** Framework Preset. The entry point is `src/index.ts`
+(Node.js 26, region `fra1`), and `vercel.json` schedules the daily XKCD job at 09:00 in
+`America/Caracas`.
 
 ## Environment variables
 
@@ -23,6 +24,20 @@ Configure these variables in the Vercel project:
 
 The cron route records the last successful Caracas calendar date in Redis, so retries on the same
 day do not send the comic twice.
+
+## Serverless bundle
+
+`pnpm build` typechecks, regenerates the manifest/APIs and bundles the Hono app with tsdown into
+`dist/vercel.js` (gitignored). tsdown resolves the `$...` path aliases from `tsconfig.json` and
+bundles local TS/TSX modules into a single ESM file that imports only `node_modules` dependencies.
+`src/index.ts` is the Hono entry detected by Vercel: it re-exports the generated app and declares
+`maxDuration`/`regions` in its `config` export. There is no `api/` directory or rewrite needed.
+
+## Staging
+
+Staging runs in the Vercel project `davibot-staging` at `https://davibot-staging.vercel.app`, using
+the development bot `@davrito_dev_bot` and the shared Upstash Redis from the spike project. Local
+staging secrets live in `.env.staging` (gitignored).
 
 ## Data migration
 
