@@ -1,4 +1,4 @@
-import type { RaeCachePipeline, RaeCacheRedis } from "../src/infrastructure/kv/rae-cache.ts";
+import type { RaeCacheRedis } from "../src/infrastructure/kv/rae-cache.ts";
 
 interface StoredEntry {
   raw: string;
@@ -40,7 +40,7 @@ export class MemoryRedis implements RaeCacheRedis {
   readonly #entries = new Map<string, StoredEntry>();
   readonly #now: () => number;
   readonly #scanPageSize?: number;
-  failNextPipeline = false;
+  failNextSet = false;
 
   constructor(options: MemoryRedisOptions = {}) {
     this.#now = options.now ?? Date.now;
@@ -63,18 +63,16 @@ export class MemoryRedis implements RaeCacheRedis {
   }
 
   async set<T>(key: string, value: T, options?: { ex: number }): Promise<"OK"> {
+    if (this.failNextSet) {
+      this.failNextSet = false;
+      throw new Error("Simulated write failure");
+    }
+
     this.#entries.set(key, {
       raw: serialize(value),
       expiresAt: options?.ex !== undefined ? this.#now() + options.ex * 1000 : undefined,
     });
     return "OK";
-  }
-
-  async mget<T extends unknown[]>(...keys: string[]): Promise<T> {
-    return keys.map((key) => {
-      const entry = this.#read(key);
-      return entry ? deserialize(entry.raw) : null;
-    }) as T;
   }
 
   async unlink(...keys: string[]): Promise<number> {
@@ -103,10 +101,6 @@ export class MemoryRedis implements RaeCacheRedis {
     return [next >= keys.length ? "0" : String(next), page];
   }
 
-  pipeline(): RaeCachePipeline {
-    return createMemoryPipeline(this);
-  }
-
   keys(): string[] {
     return [...this.#entries.keys()].filter((key) => this.#read(key) !== undefined).sort();
   }
@@ -117,25 +111,4 @@ export class MemoryRedis implements RaeCacheRedis {
     if (entry.expiresAt === undefined) return -1;
     return Math.ceil((entry.expiresAt - this.#now()) / 1000);
   }
-}
-
-function createMemoryPipeline(redis: MemoryRedis): RaeCachePipeline {
-  const operations: Array<{ key: string; value: unknown; options?: { ex: number } }> = [];
-  const pipeline: RaeCachePipeline = {
-    set(key, value, options) {
-      operations.push({ key, value, options });
-      return pipeline;
-    },
-    async exec() {
-      if (redis.failNextPipeline) {
-        redis.failNextPipeline = false;
-        throw new Error("Simulated pipeline failure");
-      }
-      for (const operation of operations) {
-        await redis.set(operation.key, operation.value, operation.options);
-      }
-      return operations.map(() => "OK");
-    },
-  };
-  return pipeline;
 }

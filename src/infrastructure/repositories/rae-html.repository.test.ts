@@ -71,7 +71,7 @@ describe("RaeRepository", () => {
     }
   });
 
-  it("caches RAE pages in chunked Redis keys and clears them", async () => {
+  it("caches RAE pages in Redis and clears them", async () => {
     const { redis, repo, storage } = createRepo();
     const html = "<html>" + "a".repeat(70_000) + "</html>";
     let calls = 0;
@@ -89,9 +89,7 @@ describe("RaeRepository", () => {
       expect(second.html).toBe(html);
       expect(calls).toBe(1);
 
-      const keys = cacheKeys(redis);
-      expect(keys.some((key) => key.endsWith(":pointer"))).toBe(true);
-      expect(keys.filter((key) => !key.endsWith(":pointer")).length).toBeGreaterThanOrEqual(2);
+      expect(cacheKeys(redis)).toHaveLength(1);
 
       await repo.clearCache();
       expect(cacheKeys(redis)).toEqual([]);
@@ -140,13 +138,13 @@ describe("RaeRepository", () => {
       return Promise.resolve(new Response(html, { status: 200 }));
     });
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    redis.failNextPipeline = true;
+    redis.failNextSet = true;
 
     try {
       expect((await repo.getWordHtml("hola")).html).toBe(html);
       expect(consoleError).toHaveBeenCalledWith(
         "Failed to cache word",
-        expect.objectContaining({ word: "hola", error: "Simulated pipeline failure" }),
+        expect.objectContaining({ word: "hola", error: "Simulated write failure" }),
       );
 
       await repo.getWordHtml("hola");
