@@ -33,14 +33,8 @@ export class DbContext {
     // Clients are cached at module scope and shared between requests.
   }
 
-  async *listKVKeys(prefix: string) {
-    for (const name of await this.kv.getKeys(prefix)) {
-      yield name;
-    }
-  }
-
   async *listKVPairs<Value>(prefix: string) {
-    for await (const name of this.listKVKeys(prefix)) {
+    for await (const name of await this.kv.getKeys(prefix)) {
       const value = await this.kv.getItem<Value>(name);
       if (value != null) {
         yield [name, value] as const;

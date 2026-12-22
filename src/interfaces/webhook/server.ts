@@ -1,44 +1,60 @@
 import type { IAuthService } from "$application/services/auth.service.ts";
 import { clearCacheUseCase } from "$application/usecases/clear-cache.usecase.ts";
 import { AuthServiceAdapter } from "$infrastructure/adapters/auth.adapter.ts";
+import { getApi, initBot } from "$infrastructure/bot.ts";
 import { notifyAdmin } from "$infrastructure/helpers/notify-admin.ts";
 import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { runDailyXkcdJob } from "$interfaces/jobs/controllers.ts";
+import { serve } from "@hono/node-server";
 import { zValidator } from "@hono/zod-validator";
 import { green } from "@std/fmt/colors";
-import type { Api, RawApi } from "grammy";
-import { type Bot, webhookCallback } from "grammy";
-import { Hono } from "hono";
+import type { Bot } from "grammy";
+import { webhookCallback } from "grammy";
+import { type Context, Hono } from "hono";
 import z from "zod";
 
-import { DEBUG } from "../../config.ts";
+import { BOT_SECRET, CRON_SECRET, debugEnabled } from "../../config.ts";
 import type { AppContextType } from "../../context.ts";
 import { logStart, measureDuration, waitUntil } from "../../utils.ts";
 import { renderDictPreview } from "./dict-preview.tsx";
 
-interface HttpServerContext {
-  BOT_SECRET: string;
-  auth: IAuthService;
-  api: Api<RawApi>;
-  info: Deno.ServeHandlerInfo<Deno.NetAddr>;
+export interface WebhookAppOptions {
+  botSecret?: string;
+  cronSecret?: string;
+  debug?: boolean;
+  getBot?: () => Promise<Bot<AppContextType>>;
+  clearCache?: (db: DbContext) => Promise<void>;
+  runDailyXkcd?: () => Promise<unknown>;
 }
 
-async function handleCacheFlush(secret: string, ctx: HttpServerContext) {
-  if (!ctx.auth.verify(secret)) {
+async function handleCacheFlush(
+  secret: string,
+  botSecret: string | undefined,
+  auth: IAuthService,
+  clearCache: (db: DbContext) => Promise<void>,
+) {
+  if (!botSecret || !auth.verify(secret)) {
     return Response.json({ error: "Invalid secret" }, { status: 403 });
   }
-  await DbContext.use(clearCacheUseCase);
+  await DbContext.use(clearCache);
   return Response.json({ ok: true });
 }
 
-async function handleSetWebhook(req: Request, ctx: HttpServerContext) {
+async function handleSetWebhook(
+  req: Request,
+  botSecret: string | undefined,
+  auth: IAuthService,
+  resolveBot: () => Promise<Bot<AppContextType>>,
+) {
   try {
     const { url } = await req.json().then(z.object({ url: z.url() }).parse);
     const secret = req.headers.get("x-webhook-secret") || "";
-    if (!ctx.auth.verify(secret)) {
+    if (!botSecret || !auth.verify(secret)) {
       return Response.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    await ctx.api.setWebhook(url, { secret_token: secret });
+    const bot = await resolveBot();
+    await bot.api.setWebhook(url, { secret_token: secret });
 
     return Response.json({ ok: true });
   } catch (error) {
@@ -47,30 +63,60 @@ async function handleSetWebhook(req: Request, ctx: HttpServerContext) {
   }
 }
 
-export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string, port?: number) {
-  console.log(green("Running on webhook mode"));
-  // Make sure botInfo is available before the first update arrives. `logStart`
-  // initializes it too, but `onListen` is not awaited by Deno.serve.
-  await bot.init();
+export function createWebhookApp(options: WebhookAppOptions = {}) {
+  const botSecret = options.botSecret ?? BOT_SECRET;
+  const cronSecret = options.cronSecret ?? CRON_SECRET;
+  const debug = options.debug ?? debugEnabled;
+  const resolveBot = options.getBot ?? initBot;
+  const clearCache = options.clearCache ?? clearCacheUseCase;
+  const runDailyXkcd = options.runDailyXkcd ?? (() => runDailyXkcdJob());
 
-  const handleUpdate = webhookCallback(bot, "hono", {
-    secretToken: BOT_SECRET,
-  });
+  const botAuth = new AuthServiceAdapter(botSecret ?? "");
+  const cronAuth = new AuthServiceAdapter(cronSecret ?? "");
 
-  const auth = new AuthServiceAdapter(BOT_SECRET);
+  let cachedUpdateHandler: ((c: Context) => Promise<Response>) | undefined;
 
-  const app = new Hono<{
-    Bindings: HttpServerContext & { info: Deno.ServeHandlerInfo<Deno.NetAddr> };
-  }>();
-  app.use((c, next) => {
-    measureDuration(c.env.info.completed).catch(() => {});
-    return next();
-  });
+  const getUpdateHandler = async () => {
+    if (!botSecret) {
+      throw new Error("BOT_SECRET is required in webhook mode");
+    }
+    if (!cachedUpdateHandler) {
+      const bot = await resolveBot();
+      const handleUpdate = webhookCallback(bot, "hono", {
+        secretToken: botSecret,
+      });
+      cachedUpdateHandler = (c: Context) => handleUpdate(c);
+    }
+    return cachedUpdateHandler;
+  };
+
+  const app = new Hono();
+
+  app.use((_c, next) => measureDuration(next()));
+
   app.post("/cache/flush", zValidator("json", z.object({ secret: z.string() })), (c) =>
-    handleCacheFlush(c.req.valid("json").secret, c.env),
+    handleCacheFlush(c.req.valid("json").secret, botSecret, botAuth, clearCache),
   );
-  app.post("/webhook", (c) => handleSetWebhook(c.req.raw, c.env));
+
+  app.post("/webhook", (c) => handleSetWebhook(c.req.raw, botSecret, botAuth, resolveBot));
+
+  app.get("/api/cron/xkcd", async (c) => {
+    const authHeader = c.req.header("authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : "";
+    if (!cronSecret || !cronAuth.verify(token)) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+
+    const result = await runDailyXkcd();
+    return c.json(result);
+  });
+
   app.post("/", async (c) => {
+    if (!botSecret) {
+      return c.json({ error: "BOT_SECRET is not configured" }, 500);
+    }
+
+    const handleUpdate = await getUpdateHandler();
     const response = await handleUpdate(c);
 
     if (response.status === 401) {
@@ -81,7 +127,7 @@ export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string,
     return response;
   });
 
-  if (DEBUG) {
+  if (debug) {
     app.get("/dict", async (c) => {
       const { status, html } = await renderDictPreview(c.req.query("word"));
       c.status(status);
@@ -92,23 +138,37 @@ export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string,
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.onError((err, c) => {
     console.error("Internal server error", err);
-    waitUntil(notifyAdmin(bot.api, "HTTP server", err));
+    waitUntil(notifyAdmin(getApi(), "HTTP server", err));
     return c.text("Internal Server Error", 500);
   });
 
-  const server = Deno.serve({
-    handler: (req, info) =>
-      app.fetch(req, {
-        auth,
-        BOT_SECRET,
-        api: bot.api,
-        info,
-      }),
-    onListen(addr) {
-      logStart(bot, addr);
-    },
-    port,
+  return app;
+}
+
+export async function serveWebhook(bot: Bot<AppContextType>, botSecret: string, port = 3000) {
+  console.log(green("Running on webhook mode"));
+  await bot.init();
+
+  const app = createWebhookApp({
+    botSecret,
+    getBot: async () => bot,
   });
 
-  await server.finished;
+  await new Promise<void>((resolve) => {
+    const server = serve(
+      {
+        fetch: app.fetch,
+        port,
+      },
+      (info) => {
+        void logStart(bot, { hostname: info.address, port: info.port });
+      },
+    );
+
+    const shutdown = () => {
+      server.close(() => resolve());
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+  });
 }

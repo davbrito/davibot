@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { createXkcdResponse } from "../helpers/xkcd-response.helper.tsx";
 
-export async function dailyXkcdJobHandler(db: DbContext) {
+export async function dailyXkcdJobHandler(db: DbContext): Promise<number> {
   try {
     const apis = getExternalApis();
     const xkcdRepository = new XkcdRepository(apis);
@@ -28,8 +28,10 @@ export async function dailyXkcdJobHandler(db: DbContext) {
     }
 
     console.log(`Sent ${count} XKCD updates.`);
+    return count;
   } catch (error) {
     console.error("dailyXkcdJobHandler failed:", error);
     await notifyAdmin(getApi(), "dailyXkcdJobHandler", error);
+    throw error;
   }
 }
