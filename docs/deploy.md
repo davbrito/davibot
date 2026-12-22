@@ -24,6 +24,25 @@ Configure these variables in the Vercel project:
 The cron route records the last successful Caracas calendar date in Redis, so retries on the same
 day do not send the comic twice.
 
+## Data migration
+
+Export production Deno KV to JSON, excluding the disposable RAE HTML cache:
+
+```sh
+DENO_KV_URL="https://api.deno.com/v2/databases/<Database ID>/connect" \
+DENO_KV_ACCESS_TOKEN="<token>" \
+pnpm export-kv deno-kv-export.json
+```
+
+Then import into the Upstash Redis configured in `.env`:
+
+```sh
+pnpm migrate-kv deno-kv-export.json
+```
+
+The importer is idempotent and normalizes legacy numeric XKCD subscription keys. Keep the export
+file private and out of git; `deno-kv-export*.json` is ignored.
+
 ## Local development
 
 Copy `.env.example` to `.env` and fill in the bot and Upstash credentials. Run long polling with

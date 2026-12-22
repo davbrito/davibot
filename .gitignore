@@ -1,6 +1,7 @@
 images/
 .vscode/
 logs.txt
+deno-kv-export*.json
 .env
 .env.*
 !.env.example
