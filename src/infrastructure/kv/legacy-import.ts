@@ -1,3 +1,4 @@
+import destr from "destr";
 import type { StorageValue } from "unstorage";
 
 import type { DbContext } from "./dbcontext.ts";
@@ -63,9 +64,14 @@ export async function importLegacyKv(
       throw new Error("Legacy Deno KV entry is missing a key array");
     }
 
+    // unstorage stringifies values before passing them to the Deno KV driver
+    // and parses them with `destr` on read. Decode strings exported from Deno
+    // KV so the Upstash driver receives the original logical value.
+    const value = typeof entry.value === "string" ? destr(entry.value) : entry.value;
+
     const chatId = xkcdChatId(entry.key);
     if (chatId !== undefined) {
-      subscriptions.set(chatId, Boolean(subscriptions.get(chatId)) || Boolean(entry.value));
+      subscriptions.set(chatId, Boolean(subscriptions.get(chatId)) || Boolean(value));
       continue;
     }
 
@@ -74,7 +80,7 @@ export async function importLegacyKv(
       skipped++;
       continue;
     }
-    values.set(key, entry.value);
+    values.set(key, value as StorageValue);
   }
 
   for (const [key, value] of values) {

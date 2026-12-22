@@ -227,6 +227,9 @@ importers:
       commander:
         specifier: ^15.1.0
         version: 15.1.0
+      destr:
+        specifier: ^2.0.5
+        version: 2.0.5
       grammy:
         specifier: ^1.48.0
         version: 1.48.0

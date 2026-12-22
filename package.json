@@ -41,6 +41,7 @@
     "@vercel/functions": "^4.0.5",
     "cheerio": "^1.2.0",
     "commander": "^15.1.0",
+    "destr": "^2.0.5",
     "grammy": "^1.48.0",
     "hono": "^5.0.4",
     "iteretijs": "^0.4.1",
