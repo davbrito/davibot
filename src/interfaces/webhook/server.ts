@@ -3,12 +3,12 @@ import { clearCacheUseCase } from "$application/usecases/clear-cache.usecase.ts"
 import { AuthServiceAdapter } from "$infrastructure/adapters/auth.adapter.ts";
 import { notifyAdmin } from "$infrastructure/helpers/notify-admin.ts";
 import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { zValidator } from "@hono/zod-validator";
 import { green } from "@std/fmt/colors";
 import type { Api, RawApi } from "grammy";
 import { type Bot, webhookCallback } from "grammy";
 import { Hono } from "hono";
 import z from "zod";
-import { zValidator } from "@hono/zod-validator";
 
 import { DEBUG } from "../../config.ts";
 import type { AppContextType } from "../../context.ts";
@@ -47,11 +47,7 @@ async function handleSetWebhook(req: Request, ctx: HttpServerContext) {
   }
 }
 
-export async function serveWebhook(
-  bot: Bot<AppContextType>,
-  BOT_SECRET: string,
-  port?: number,
-) {
+export async function serveWebhook(bot: Bot<AppContextType>, BOT_SECRET: string, port?: number) {
   console.log(green("Running on webhook mode"));
   // Make sure botInfo is available before the first update arrives. `logStart`
   // initializes it too, but `onListen` is not awaited by Deno.serve.
@@ -70,10 +66,8 @@ export async function serveWebhook(
     measureDuration(c.env.info.completed).catch(() => {});
     return next();
   });
-  app.post(
-    "/cache/flush",
-    zValidator("json", z.object({ secret: z.string() })),
-    (c) => handleCacheFlush(c.req.valid("json").secret, c.env),
+  app.post("/cache/flush", zValidator("json", z.object({ secret: z.string() })), (c) =>
+    handleCacheFlush(c.req.valid("json").secret, c.env),
   );
   app.post("/webhook", (c) => handleSetWebhook(c.req.raw, c.env));
   app.post("/", async (c) => {
