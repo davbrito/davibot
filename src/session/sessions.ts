@@ -51,17 +51,21 @@ export class SessionManager {
   }
 
   static middleware(): Composer<AppContextType> {
-    return new Composer<AppContextType>()
-      .use(
-        lazySession({
-          initial: () => this.#getInitialData(),
-          storage: enhanceStorage({ storage: new KvAdapter() }),
-        }),
-      )
-      .use((ctx, next) => {
-        ctx.sessionManager = new SessionManager(ctx);
-        return next();
-      });
+    // Composer#use returns the child composer, not `this`. Chaining
+    // `.use(lazySession).use(...)` would return only the second middleware and
+    // drop session loading/persistence, so attach both to the same composer.
+    const composer = new Composer<AppContextType>();
+    composer.use(
+      lazySession({
+        initial: () => this.#getInitialData(),
+        storage: enhanceStorage({ storage: new KvAdapter() }),
+      }),
+    );
+    composer.use((ctx, next) => {
+      ctx.sessionManager = new SessionManager(ctx);
+      return next();
+    });
+    return composer;
   }
 }
 

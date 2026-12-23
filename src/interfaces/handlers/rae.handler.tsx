@@ -45,7 +45,9 @@ export async function raeInlineQueryHandler(ctx: InlineQueryContext<AppContextTy
   const items = await searchDictionaryEntries(palabra);
   await ctx.inlineQuery.answer(createWordListInlineQueryResult(items), {
     is_personal: false,
-    button: !items.length ? { text: "No se encontraron resultados" } : undefined,
+    button: !items.length
+      ? { text: "No se encontraron resultados", start_parameter: "rae" }
+      : undefined,
   });
 }
 
