@@ -39,6 +39,14 @@ Staging runs in the Vercel project `davibot-staging` at `https://davibot-staging
 the development bot `@davrito_dev_bot` and the shared Upstash Redis from the spike project. Local
 staging secrets live in `.env.staging` (gitignored).
 
+## Production
+
+Production runs in the Vercel project `davibot` at `https://davibot.vercel.app`, using the bot
+`@daviro_bot` and a dedicated Upstash Redis database (`davibotproduction`, primary region
+`eu-central-1`). Production secrets live in Vercel (and locally in the gitignored
+`.env.production`); keep `KV_REST_API_URL`/`KV_REST_API_TOKEN` pointed at the production database,
+not the staging one.
+
 ## Data migration
 
 Export production Deno KV to JSON, excluding the disposable RAE HTML cache:
@@ -74,8 +82,8 @@ the script; `DEBUG=true` can enable the dictionary preview locally.
 
 Keep the previous Deno Deploy deployment intact for at least two weeks after cutover. To roll back,
 point the Telegram webhook back to the Deno Deploy URL using `pnpm webhook -e set` (with the Deno
-Deploy `WEBHOOK_URL` and `BOT_SECRET`). Note that any sessions or XKCD subscriptions created after
-cutover in Upstash Redis will not exist in Deno KV.
+Deploy `WEBHOOK_URL` and the `BOT_SECRET` configured in Deno Deploy). Note that any sessions or
+XKCD subscriptions created after cutover in Upstash Redis will not exist in Deno KV.
 
 ## Checks
 
