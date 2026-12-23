@@ -120,9 +120,17 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
     const response = await handleUpdate(c);
 
     if (response.status === 401) {
-      console.error("Unauthorized request", c.req.raw);
+      console.error("Unauthorized request", {
+        method: c.req.method,
+        path: c.req.path,
+        status: response.status,
+      });
     } else if (response.status !== 200) {
-      console.error("Error handling update", c.req.raw, response);
+      console.error("Error handling update", {
+        method: c.req.method,
+        path: c.req.path,
+        status: response.status,
+      });
     }
     return response;
   });

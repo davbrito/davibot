@@ -1,6 +1,6 @@
 # ADR 0001 — Deno como runtime canónico y Cloudflare en pausa
 
-- **Estado:** aceptada
+- **Estado:** reemplazada por [ADR 0002](0002-runtime-vercel.md)
 - **Fecha:** 2026-10-18
 - **Contexto:** `main` (Deno) y la rama `cloudflare-worker`
 

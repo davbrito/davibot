@@ -70,6 +70,13 @@ pnpm dev:webhook
 The HTTP server listens on port `3000` by default (or `PORT` if set). `WEBHOOK_MODE=true` is set by
 the script; `DEBUG=true` can enable the dictionary preview locally.
 
+## Rollback
+
+Keep the previous Deno Deploy deployment intact for at least two weeks after cutover. To roll back,
+point the Telegram webhook back to the Deno Deploy URL using `pnpm webhook -e set` (with the Deno
+Deploy `WEBHOOK_URL` and `BOT_SECRET`). Note that any sessions or XKCD subscriptions created after
+cutover in Upstash Redis will not exist in Deno KV.
+
 ## Checks
 
 ```sh
@@ -78,4 +85,5 @@ pnpm typecheck
 pnpm lint
 pnpm fmt:check
 pnpm test
+pnpm build
 ```
