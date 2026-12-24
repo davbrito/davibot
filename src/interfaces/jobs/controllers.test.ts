@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
-import { getCaracasDateString, runDailyXkcdJob, XKCD_LAST_RUN_KEY } from "./controllers.ts";
+import { XKCD_LAST_RUN_KEY } from "../../infrastructure/kv/keys.ts";
+import { getCaracasDateString, runDailyXkcdJob } from "./controllers.ts";
 
 describe("runDailyXkcdJob", () => {
   it("formats dates in America/Caracas timezone", () => {

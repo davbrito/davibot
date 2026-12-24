@@ -1,6 +1,6 @@
-import type { Comic } from "$apis/xkcd/index.ts";
+import type { XkcdComic } from "$application/services/xkcd.ts";
 
-export function createXkcdResponse(comic: Comic) {
+export function createXkcdResponse(comic: XkcdComic) {
   return {
     image: comic.img!,
     caption: (

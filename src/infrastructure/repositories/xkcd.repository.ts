@@ -1,18 +1,45 @@
-import type { ExternalApis } from "../adapters/api.adapter.ts";
+import * as xkcd from "$apis/xkcd/index.ts";
+import type { XkcdSource } from "$application/services/xkcd.ts";
 
 const randomXkcdUrl = "https://c.xkcd.com/random/comic/";
 
-export class XkcdRepository {
-  constructor(private readonly apis: ExternalApis) {}
+type XkcdApiResult =
+  | Awaited<ReturnType<typeof xkcd.getComic>>
+  | Awaited<ReturnType<typeof xkcd.getComicById>>;
 
+function unwrapComic(result: XkcdApiResult) {
+  if ("error" in result) {
+    const { response, error } = result;
+    throw new Error(
+      `Failed to retrieve XKCD comic: ${String(
+        error,
+      )}\nResponse: ${response?.status} ${response?.statusText}`,
+    );
+  }
+
+  const comic = result.data;
+  return {
+    img: comic.img,
+    title: comic.title,
+    alt: comic.alt,
+    num: comic.num,
+    year: comic.year,
+    month: comic.month,
+    day: comic.day,
+  };
+}
+
+export class XkcdRepository implements XkcdSource {
   async getCurrent() {
-    return await this.apis.xkcd.getComic();
+    return unwrapComic(await xkcd.getComic());
   }
 
   async get(id: number) {
-    return await this.apis.xkcd.getComicById({
-      path: { id },
-    });
+    return unwrapComic(
+      await xkcd.getComicById({
+        path: { id },
+      }),
+    );
   }
 
   async getRandom() {
@@ -21,12 +48,10 @@ export class XkcdRepository {
     }).then((res) => {
       res.body?.cancel();
       const location = res.headers.get("Location");
-      const id = location && /http:\/\/xkcd.com\/(\d+)\//.exec(location)?.[1];
+      const id = location && /https?:\/\/xkcd\.com\/(\d+)\//.exec(location)?.[1];
       if (!id) throw new Error("Could not get random xkcd comic");
       return Number(id);
     });
-    return this.apis.xkcd.getComicById({
-      path: { id },
-    });
+    return await this.get(id);
   }
 }
