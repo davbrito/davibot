@@ -1,8 +1,8 @@
-import { http, HttpResponse } from "msw";
+import { http, HttpResponse } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
-import { server } from "../../../test/msw.ts";
+import { server } from "../../../test/mocks/node.ts";
 import { UpstreamUnavailableError } from "../../errors.ts";
 import { RaeRepository } from "./rae-html.repository.ts";
 

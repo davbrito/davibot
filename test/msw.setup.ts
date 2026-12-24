@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll } from "vitest";
 
-import { server } from "./msw.ts";
+import { server } from "./mocks/node.ts";
 
 beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });

@@ -1,21 +1,12 @@
-import { readFileSync } from "node:fs";
-
-import { http, HttpResponse } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
-import { server } from "../../../test/msw.ts";
 import { retrieveWordDefinitionUsecase } from "./retrieve-word-definition.usecase.tsx";
-
-function fixture(name: string): string {
-  return readFileSync(new URL(`../../../test/fixtures/rae/${name}.html`, import.meta.url), "utf8");
-}
 
 describe("retrieveWordDefinitionUsecase", () => {
   it("renders definitions, synonyms and links from an RAE fixture", async () => {
     const { db, storage } = createTestDatabase();
-    server.use(http.get("https://dle.rae.es/hola", () => HttpResponse.html(fixture("hola"))));
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -51,7 +42,6 @@ describe("retrieveWordDefinitionUsecase", () => {
 
   it("selects one of several acepciones and builds the 'more' list", async () => {
     const { db, storage } = createTestDatabase();
-    server.use(http.get("https://dle.rae.es/gato", () => HttpResponse.html(fixture("gato"))));
 
     try {
       const first = await retrieveWordDefinitionUsecase({
@@ -94,7 +84,6 @@ describe("retrieveWordDefinitionUsecase", () => {
 
   it("returns null when RAE has no entry", async () => {
     const { db, storage } = createTestDatabase();
-    server.use(http.get("https://dle.rae.es/asdfgh", () => HttpResponse.html(fixture("asdfgh"))));
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -111,9 +100,6 @@ describe("retrieveWordDefinitionUsecase", () => {
 
   it("returns suggestions from the item-list markup", async () => {
     const { db, storage } = createTestDatabase();
-    server.use(
-      http.get("https://dle.rae.es/casaa", () => HttpResponse.html(fixture("sugerencias"))),
-    );
 
     try {
       const result = await retrieveWordDefinitionUsecase({
