@@ -1,11 +1,10 @@
 import { brightBlack, dim, green } from "@std/fmt/colors";
+import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import type { Bot } from "grammy";
 
-import { BOT_TOKEN } from "./config.ts";
 import type { AppContextType } from "./context.ts";
 
-export async function logStart(bot: Bot<AppContextType>, addr?: Deno.NetAddr) {
-  await bot.init();
+export function logStart(bot: Bot<AppContextType>, addr?: { hostname: string; port: number }) {
   console.log(
     brightBlack("Connected to telegram"),
     dim(green(`(@${bot.botInfo.username})`)),
@@ -13,47 +12,31 @@ export async function logStart(bot: Bot<AppContextType>, addr?: Deno.NetAddr) {
   );
 }
 
-interface EdgeRuntimeLike {
-  waitUntil(promise: Promise<unknown>): void;
-}
-
 /**
  * Keep background work alive after the response is sent when running on
- * Deno Deploy. Locally there is no `EdgeRuntime`, so we just observe the
- * promise to avoid an unhandled rejection.
+ * Vercel Functions. Outside Vercel, `waitUntil` is a no-op, so we also attach
+ * a `.catch` handler to avoid unhandled rejections.
  */
 export function waitUntil(promise: Promise<unknown>) {
-  const runtime = (globalThis as { EdgeRuntime?: EdgeRuntimeLike }).EdgeRuntime;
-
-  if (runtime?.waitUntil) {
-    runtime.waitUntil(promise);
-    return;
-  }
-
-  void promise.catch((error) => {
+  const observed = promise.catch((error) => {
     console.error("Background task failed:", error);
   });
+
+  vercelWaitUntil(observed);
 }
 
-const numeberFormat = new Intl.NumberFormat([], {
+const numberFormat = new Intl.NumberFormat([], {
   style: "decimal",
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 });
 
 export async function measureDuration<T>(promise: Promise<T>): Promise<T> {
-  const mark = performance.mark("handle update");
+  const start = performance.now();
   try {
     return await promise;
   } finally {
-    const measure = performance.measure("request", {
-      start: mark.name,
-    });
-    console.log(`Request took ${numeberFormat.format(measure.duration)}ms`);
-    performance.clearMarks(mark.name);
-    performance.clearMeasures(measure.name);
+    const duration = performance.now() - start;
+    console.log(`Request took ${numberFormat.format(duration)}ms`);
   }
-}
-export function getFileUrl(file_path: string) {
-  return `https://api.telegram.org/file/bot${BOT_TOKEN}/${file_path}`;
 }

@@ -1,4 +1,4 @@
-import type { CommandConfig } from "$infrastructure/commands.ts";
+import type { CommandConfig } from "../command-types.ts";
 import { qrCommandHandler } from "../handlers/qr.handler.ts";
 
 export const config: CommandConfig = {

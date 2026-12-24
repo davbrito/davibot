@@ -1,62 +1,45 @@
-import { load } from "@std/dotenv";
-import fsNode from "node:fs/promises";
-import pathNode from "node:path";
-import { z } from "zod";
-import denoJson from "../deno.json" with { type: "json" };
-import { env } from "../lib/env.ts";
+import "dotenv/config";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+import * as prettier from "prettier";
+
+import packageJson from "../package.json" with { type: "json" };
 import { generateApis } from "./apis.ts";
 import { manifestPath, sourcePath } from "./constants.ts";
-import { formatCode } from "./utils.ts";
-
-const dotenv = env(
-  {
-    RESTRICTIONS: z.string().optional(),
-  },
-  {
-    ...(await load()),
-    ...Deno.env.toObject(),
-  },
-);
 
 async function createConfigsManifest(): Promise<string> {
-  const commandsPath = pathNode.join(sourcePath, "interfaces", "commands");
+  const commandsPath = path.join(sourcePath, "interfaces", "commands");
 
-  const globResult = fsNode.glob(["*.{ts,tsx}", "*/index.{ts,tsx}"], {
-    cwd: commandsPath,
-    withFileTypes: true,
-  });
+  const commandFiles = fs
+    .globSync(["*.{ts,tsx}", "*/index.{ts,tsx}"], {
+      cwd: commandsPath,
+    })
+    .filter((file) => !/\.test\.(ts|tsx)$/.test(file))
+    .sort();
 
   const commandEntries: string[] = [];
 
-  for await (const entry of globResult) {
-    if (!entry.isFile()) continue;
-    const relativePath = pathNode.relative(
-      commandsPath,
-      pathNode.join(entry.parentPath, entry.name),
-    );
-
-    const stem = pathNode.basename(relativePath, pathNode.extname(relativePath));
-    const commandName = stem === "index" ? pathNode.basename(entry.parentPath) : stem;
-    const commandValue = `() => import("$interfaces/commands/${relativePath}")`;
+  for (const commandPath of commandFiles) {
+    const commandPathNormalized = commandPath.split(path.sep).join("/");
+    const stem = path.basename(commandPathNormalized, path.extname(commandPathNormalized));
+    const commandName = stem === "index" ? path.dirname(commandPathNormalized) : stem;
+    const commandValue = `() => import("$interfaces/commands/${commandPathNormalized}")`;
     commandEntries.push(`"${commandName}": ${commandValue}`);
   }
 
   const buildMetadata = {
-    version: denoJson.version ?? "unknown",
+    version: packageJson.version ?? "unknown",
     timestamp: new Date().toISOString(),
   };
 
-  const restrictions = await getRestrictions();
   return `
-    import type { ManifestSchema, Restrictions } from "./src/manifest.ts";
-
-    const restrictions: Restrictions | undefined = ${restrictions};
+    import type { ManifestSchema } from "./src/manifest.ts";
 
     const manifest = {
         commands: {
             ${commandEntries.join(",\n")}
         },
-        restrictions,
         buildMetadata: ${JSON.stringify(buildMetadata)}
     } satisfies ManifestSchema;
 
@@ -64,35 +47,14 @@ async function createConfigsManifest(): Promise<string> {
   `;
 }
 
-async function getRestrictions() {
-  try {
-    let json: string;
-
-    if (dotenv.RESTRICTIONS) {
-      json = dotenv.RESTRICTIONS;
-    } else {
-      json = await fsNode.readFile(
-        new URL("../restrictions.json", import.meta.url),
-        { encoding: "utf-8" },
-      );
-    }
-
-    return JSON.stringify(JSON.parse(json));
-  } catch {
-    return "undefined";
-  }
-}
-
-addEventListener("unhandledrejection", (event) => {
-  console.error("Unhandled rejection:", event.reason);
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection:", reason);
 });
 
-if (import.meta.main) {
-  await Promise.all([generateManifestFile(), generateApis()]);
-}
+await Promise.all([generateManifestFile(), generateApis()]);
 
 async function generateManifestFile(): Promise<void> {
-  const code = await createConfigsManifest();
-  const formatStream = formatCode(code);
-  return await Deno.writeFile(manifestPath, formatStream, { create: true });
+  const source = await createConfigsManifest();
+  const code = await prettier.format(source, { parser: "typescript" });
+  fs.writeFileSync(manifestPath, code, { encoding: "utf-8" });
 }

@@ -1,17 +1,46 @@
-import { getApi } from "$infrastructure/bot.ts";
-import { notifyAdmin } from "$infrastructure/helpers/notify-admin.ts";
-import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { type DbContext, db as defaultDb } from "$infrastructure/kv/dbcontext.ts";
+import { XKCD_LAST_RUN_KEY } from "$infrastructure/kv/keys.ts";
 
-import { waitUntil } from "../../utils.ts";
-import { dailyXkcdJobHandler } from "./handlers.ts";
+import { XKCD_CRON_TIMEZONE } from "../../deployment.ts";
 
-// daily at 9 AM Venezuela timezone (-4 UTC)
-Deno.cron("send daily xkcd", "0 13 * * *", async () => {
-  try {
-    using db = await DbContext.connect();
-    await dailyXkcdJobHandler(db);
-  } catch (error) {
-    console.error("Scheduled job failed:", error);
-    waitUntil(notifyAdmin(getApi(), "scheduled job", error));
+export interface DailyXkcdJobResult {
+  ok: true;
+  skipped: boolean;
+  date: string;
+  sent?: number;
+}
+
+export interface RunDailyXkcdOptions {
+  handler: (db: DbContext) => Promise<number>;
+  force?: boolean;
+  db?: DbContext;
+  now?: Date;
+}
+
+export function getCaracasDateString(date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: XKCD_CRON_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+/**
+ * Runs the daily XKCD broadcast at most once per Caracas calendar day
+ * (tracked in Redis via `cron:xkcd:last_run`) to avoid duplicate sends.
+ */
+export async function runDailyXkcdJob(options: RunDailyXkcdOptions): Promise<DailyXkcdJobResult> {
+  const db = options.db ?? defaultDb;
+  const today = getCaracasDateString(options.now);
+  const lastRun = await db.kv.getItem<string>(XKCD_LAST_RUN_KEY);
+
+  if (!options.force && lastRun === today) {
+    return { ok: true, skipped: true, date: today };
   }
-}); // Adjusted to UTC
+
+  const sent = await options.handler(db);
+  await db.kv.setItem(XKCD_LAST_RUN_KEY, today);
+
+  return { ok: true, skipped: false, date: today, sent };
+}

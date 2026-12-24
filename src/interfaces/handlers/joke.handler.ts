@@ -9,5 +9,8 @@ async function fetchJoke() {
   const response = await fetch("https://icanhazdadjoke.com/", {
     headers: { Accept: "text/plain" },
   });
+  if (!response.ok) {
+    throw new Error(`Joke service failed with status ${response.status}`);
+  }
   return response.text();
 }

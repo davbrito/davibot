@@ -1,148 +1,129 @@
-import type { DbContext } from "$infrastructure/kv/dbcontext.ts";
-import { DOMParser, initParser } from "@b-fuze/deno-dom/wasm-noinit";
-import type { Element } from "@b-fuze/deno-dom/wasm-noinit";
+import { load, type CheerioAPI } from "cheerio";
 import { Fragment } from "react";
 
-import { reformatNode, reformatNodeList } from "../services/dom.tsx";
+import { type ReformatNodeOptions, reformatNode, reformatNodeList } from "../services/dom.tsx";
 
 const ETIMOLOGY_SELECTOR = ".n2,.n3";
 const DEFINITION_ITEM_FOOTER_SELECTOR = ".c-definitions__item-footer";
 const TITLE_SELECTOR = ".c-page-header__title";
 const ACEPTION_SELECTOR = ".o-main__article";
 
+const DEFINITION_REFORMAT_OPTIONS = {
+  expandAbbreviations: false,
+  italicSelectors: ["abbr.c", ".h"],
+  boldSelectors: [".n_acep", ".u"],
+} satisfies ReformatNodeOptions;
+
+export interface WordSuggestion {
+  word: string;
+  label: string;
+}
+
+export interface WordHtmlProvider {
+  getWordHtml(word: string): Promise<{ url: string; html: string }>;
+}
+
 export async function retrieveWordDefinitionUsecase({
-  db,
+  rae,
   palabra,
-  botUserName,
+  buildWordLink,
   acepcionIndex,
 }: {
-  db: DbContext;
+  rae: WordHtmlProvider;
   palabra: string;
-  botUserName: string;
+  buildWordLink: (word: string) => string;
   acepcionIndex: number;
 }) {
-  const { url, html } = await db.rae.getWordHtml(palabra);
-  const parser = await getParser();
-  const doc = parser.parseFromString(html, "text/html");
+  const { url, html } = await rae.getWordHtml(palabra);
+  const $ = load(html);
 
-  if (!doc) return null;
-
-  const resultados = doc.getElementById("resultados");
-
-  const acepciones = Array.from(
-    resultados?.querySelectorAll(ACEPTION_SELECTOR) ?? [],
-  );
-
+  const resultados = $("#resultados");
+  const acepciones = resultados.find(ACEPTION_SELECTOR).toArray();
   const acepcion = acepciones[acepcionIndex] || acepciones[0];
-  const word = acepcion?.querySelector(TITLE_SELECTOR)?.textContent;
+  const word = acepcion ? $(acepcion).find(TITLE_SELECTOR).first().text() : "";
 
   if (!acepcion || !word) {
-    const itemList = doc.querySelector(".item-list");
-    if (!itemList) return null;
-
-    return {
-      sugerencias: Array.from(
-        itemList.querySelectorAll(".n1"),
-        (sugerencia) => {
-          const link = (sugerencia as Element).querySelector("a");
-          const word = link?.getAttribute("href")?.replace("/", "");
-          return {
-            word: word,
-            label: sugerencia.textContent,
-          };
-        },
-      ),
-    };
+    return parseSuggestions($);
   }
 
-  const definiciones = Array.from(
-    acepcion.querySelectorAll("[class^=j]"),
-    (acepcion, index) => {
-      const itemFooter = acepcion.querySelector(
-        DEFINITION_ITEM_FOOTER_SELECTOR,
-      );
-      itemFooter?.remove();
-      itemFooter?.querySelectorAll(".c-word-list").forEach((node, index) => {
-        if (index) itemFooter?.insertBefore(doc.createTextNode("\n    "), node);
-        else itemFooter?.insertBefore(doc.createTextNode("    "), node);
+  const definiciones = $(acepcion)
+    .find("[class^=j]")
+    .toArray()
+    .map((definicion, index) => {
+      const itemFooter = $(definicion).find(DEFINITION_ITEM_FOOTER_SELECTOR).first();
+      itemFooter.remove();
+      itemFooter.find(".c-word-list").each((index, node) => {
+        $(node).before(index ? "\n    " : "    ");
       });
 
-      itemFooter?.querySelectorAll(".d").forEach((x) => {
-        x.append(doc.createTextNode(" "));
+      itemFooter.find(".d").each((_, x) => {
+        $(x).append(" ");
       });
 
-      itemFooter?.querySelectorAll(".sin").forEach((x) => {
-        const a = doc.createElement("a");
-        const url = `https://t.me/${encodeURIComponent(
-          botUserName,
-        )}?text=${encodeURIComponent(`/rae ${x.textContent}`)}`;
-        a.setAttribute("href", url);
+      itemFooter.find(".sin").each((_, x) => {
+        const a = $("<a>");
+        a.attr("href", buildWordLink($(x).text()));
 
-        x.replaceWith(a);
-        a.appendChild(x);
+        $(x).replaceWith(a);
+        a.append(x);
       });
 
+      const footerNode = itemFooter[0];
       return (
         <Fragment key={index}>
-          {reformatNode(acepcion, {
-            expandAbbreviations: false,
-            italicSelectors: ["abbr.c", ".h"],
-            boldSelectors: [".n_acep", ".u"],
-          })}
-          {itemFooter && (
+          {reformatNode(definicion, DEFINITION_REFORMAT_OPTIONS, $)}
+          {footerNode && (
             <Fragment>
               {"\n"}
-              {reformatNode(itemFooter, {
-                expandAbbreviations: false,
-              })}
+              {reformatNode(footerNode, { expandAbbreviations: false }, $)}
             </Fragment>
           )}
         </Fragment>
       );
-    },
-  );
+    });
 
-  const more = Array.from(
-    acepcion.querySelectorAll(".k5,.k6") ?? [],
-    (node) => {
-      const title = reformatNode(node);
-      const acepciones = [];
+  const more = $(acepcion)
+    .find(".k5,.k6")
+    .toArray()
+    .map((node) => {
+      const title = reformatNode(node, {}, $);
+      const moreAcepciones = [];
 
-      for (const x of node.nextElementSibling?.querySelectorAll(".m") ?? []) {
-        acepciones.push(
-          reformatNode(x, {
-            expandAbbreviations: false,
-            italicSelectors: ["abbr.c", ".h"],
-            boldSelectors: [".n_acep", ".u"],
-          }),
-        );
+      for (const x of $(node).next().find(".m").toArray()) {
+        moreAcepciones.push(reformatNode(x, DEFINITION_REFORMAT_OPTIONS, $));
       }
-      return { title, acepciones };
-    },
-  );
+      return { title, acepciones: moreAcepciones };
+    });
+
+  const etimologiaNode = $(acepcion).find(ETIMOLOGY_SELECTOR).first();
+  const etimologia = etimologiaNode.length
+    ? reformatNodeList(etimologiaNode.contents().toArray(), {}, $)
+    : null;
 
   return {
     url,
     word,
-    etimologia: reformatNodeList(
-      acepcion.querySelector(ETIMOLOGY_SELECTOR)?.childNodes,
-    ),
-    definiciones: definiciones,
+    etimologia,
+    definiciones,
     more,
-    hasMore: !!more.length,
-    acepciones: acepciones.map(
-      (acepcion) => acepcion.querySelector(TITLE_SELECTOR)?.textContent ?? "",
-    ),
+    acepciones: acepciones.map((node) => $(node).find(TITLE_SELECTOR).first().text()),
   };
 }
 
-const getParser = (() => {
-  let parser: DOMParser | undefined;
-  return async function getParser() {
-    if (!parser) {
-      await initParser();
-      parser = new DOMParser();
-    }
-    return parser;
-  };
-})();
+function parseSuggestions($: CheerioAPI) {
+  const itemList = $(".item-list");
+  if (!itemList.length) return null;
+
+  const sugerencias: WordSuggestion[] = [];
+  for (const sugerencia of itemList.find(".n1").toArray()) {
+    const link = $(sugerencia).find("a").first();
+    const href = link.attr("href");
+    if (!href) continue;
+    sugerencias.push({
+      word: href.replace(/^\//, ""),
+      label: $(sugerencia).text(),
+    });
+  }
+
+  return { sugerencias };
+}

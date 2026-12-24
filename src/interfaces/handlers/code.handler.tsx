@@ -1,5 +1,6 @@
 import { fetchCodeExample } from "$infrastructure/repositories/code-examples.repository.ts";
 import type { CommandContext } from "grammy";
+
 import type { AppContextType } from "../../context.ts";
 
 export default async function codeCommandHandler(
@@ -20,8 +21,7 @@ export default async function codeCommandHandler(
     <>
       <b>Code example for {lang}:</b>
       {"\n"}
-      <em>Source:</em>{" "}
-      <a href={file.html_url}>{`${ownerUserName}/${repoName}`}</a>
+      <em>Source:</em> <a href={file.html_url}>{`${ownerUserName}/${repoName}`}</a>
       {"\n\n"}
       <pre>
         <code className={`language-${lang}`}>{code}</code>

@@ -1,10 +1,8 @@
-import { encodeBase64, encodeHex } from "@std/encoding";
+import { randomBytes } from "node:crypto";
 
 const SIZE = 42;
 
-const buffer = new Uint8Array(SIZE);
+const buffer = randomBytes(SIZE);
 
-crypto.getRandomValues(buffer);
-
-console.log("hex:", encodeHex(buffer));
-console.log("base64:", encodeBase64(buffer));
+console.log("hex:", buffer.toString("hex"));
+console.log("base64:", buffer.toString("base64"));

@@ -1,49 +1,33 @@
-import { load } from "@std/dotenv";
 import { z } from "zod";
 
-export const {
-  AUTHOR,
-  BOT_SECRET,
-  BOT_TOKEN,
-  WEBHOOK_MODE,
-  DENO_DEPLOYMENT_ID,
-  DENO_KV_URL,
-  DEBUG,
-} = await parseEnv(
+const env = parseEnv(
   z.object({
     AUTHOR: z.string({ error: "AUTHOR is required" }).nonempty(),
     BOT_TOKEN: z.string({ error: "BOT_TOKEN is required" }).nonempty(),
     BOT_SECRET: z.string().optional(),
-    DENO_DEPLOYMENT_ID: z.unknown().optional(),
+    CRON_SECRET: z.string().optional(),
     WEBHOOK_MODE: z.stringbool().default(false),
-
-    DENO_KV_URL: z.string().optional(),
-    DEBUG: z.union([z.stringbool(), z.string()]).default(false),
+    DEBUG: z.stringbool().default(false),
   }),
 );
 
-export const isDenoDeploy = Boolean(DENO_DEPLOYMENT_ID);
-export const runAsWebhook = isDenoDeploy || WEBHOOK_MODE;
+export const AUTHOR = env.AUTHOR;
+export const BOT_SECRET = env.BOT_SECRET;
+export const BOT_TOKEN = env.BOT_TOKEN;
+export const CRON_SECRET = env.CRON_SECRET;
+const DEBUG = env.DEBUG;
 
-async function parseEnv<T extends z.core.$ZodType>(
-  schema: T,
-): Promise<z.core.output<T>> {
-  const dotenv = Deno.env.get("DENO_DEPLOYMENT_ID") ? {} : await load();
+const isVercel = Boolean(process.env.VERCEL);
+const isProduction = process.env.VERCEL_ENV === "production";
+export const debugEnabled = DEBUG && !isProduction;
+export const runAsWebhook = isVercel || env.WEBHOOK_MODE;
 
-  const env = {
-    ...dotenv,
-    ...Deno.env.toObject(),
-  };
-
-  if (dotenv.DENO_KV_ACCESS_TOKEN) {
-    Deno.env.set("DENO_KV_ACCESS_TOKEN", dotenv.DENO_KV_ACCESS_TOKEN);
-  }
-
-  const result = z.safeParse(schema, env);
+function parseEnv<T extends z.core.$ZodType>(schema: T): z.core.output<T> {
+  const result = z.safeParse(schema, process.env);
 
   if (result.success) return result.data;
 
   const error = result.error;
   console.error("Invalid environment variables:\n", z.prettifyError(error));
-  Deno.exit(1);
+  process.exit(1);
 }

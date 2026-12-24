@@ -1,12 +1,13 @@
-import { confirm, input, password } from "@inquirer/prompts";
 import assert from "node:assert";
-import { load } from "@std/dotenv";
+
+import { confirm, input, password } from "@inquirer/prompts";
 import { Command } from "commander";
+import { config } from "dotenv";
 import { Api } from "grammy";
 
-await load({
-  envPath: Deno.env.get("ENV") ? `.env.${Deno.env.get("ENV")}` : ".env",
-  export: true,
+config({
+  path: process.env.ENV ? `.env.${process.env.ENV}` : ".env",
+  quiet: true,
 });
 
 let api: Api;
@@ -67,18 +68,18 @@ program.on("option:read-env", function () {
   if (!ops.readEnv) return;
   console.log("Reading options from environment variables...");
 
-  if (!ops.url && Deno.env.get("WEBHOOK_URL")) {
-    program.setOptionValue("url", Deno.env.get("WEBHOOK_URL"));
+  if (!ops.url && process.env.WEBHOOK_URL) {
+    program.setOptionValue("url", process.env.WEBHOOK_URL);
     console.log("Using WEBHOOK_URL from environment variables");
   }
 
-  if (!ops.secret && Deno.env.get("BOT_SECRET")) {
-    program.setOptionValue("secret", Deno.env.get("BOT_SECRET"));
+  if (!ops.secret && process.env.BOT_SECRET) {
+    program.setOptionValue("secret", process.env.BOT_SECRET);
     console.log("Using BOT_SECRET from environment variables");
   }
 
-  if (!ops.token && Deno.env.get("BOT_TOKEN")) {
-    program.setOptionValue("token", Deno.env.get("BOT_TOKEN"));
+  if (!ops.token && process.env.BOT_TOKEN) {
+    program.setOptionValue("token", process.env.BOT_TOKEN);
     console.log("Using BOT_TOKEN from environment variables");
   }
 });
@@ -88,29 +89,27 @@ await program.parseAsync();
 async function confirmAction(): Promise<boolean> {
   console.log("Getting bot info...");
   const botInfo = await api.getMe();
-  console.log(
-    `You are about to modify the webhook for bot: ${botInfo.username}`,
-  );
+  console.log(`You are about to modify the webhook for bot: ${botInfo.username}`);
   return await confirm({ message: "Are you sure?" });
 }
 
 async function requireBotToken() {
-  const value = program.opts().token ||
-    (await password({ message: "Enter bot token: ", mask: "" }));
+  const value =
+    program.opts().token || (await password({ message: "Enter bot token: ", mask: "" }));
   assert(value, "BOT_TOKEN is not set");
   return value;
 }
 
 async function requireSecretToken() {
-  const value = program.opts().secret ||
-    (await password({ message: "Enter secret token: ", mask: "" }));
+  const value =
+    program.opts().secret || (await password({ message: "Enter secret token: ", mask: "" }));
   assert(value, "BOT_SECRET is not set");
   return value;
 }
 
 async function requireWebhookUrl() {
-  const value = program.opts().url ||
-    (await input({ message: "Enter webhook url: ", required: true }));
+  const value =
+    program.opts().url || (await input({ message: "Enter webhook url: ", required: true }));
   assert(value, "WEBHOOK_URL is not set");
   return value;
 }

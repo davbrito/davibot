@@ -1,8 +1,5 @@
-import type { CommandConfig } from "$infrastructure/commands.ts";
-import {
-  xkcdCommandHandler,
-  toggleXkcdSubscriptionHandler,
-} from "../handlers/xkcd.handler.tsx";
+import type { CommandConfig } from "../command-types.ts";
+import { xkcdCommandHandler, toggleXkcdSubscriptionHandler } from "../handlers/xkcd.handler.tsx";
 
 export const config: CommandConfig[] = [
   {

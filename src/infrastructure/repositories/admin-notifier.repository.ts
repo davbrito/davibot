@@ -1,18 +1,18 @@
-import type { DbContext } from "../kv/dbcontext.ts";
+import type { Storage } from "unstorage";
 
-const ADMIN_CHAT_IDS_KEY = "admin_chat_ids";
+import { ADMIN_CHAT_IDS_KEY } from "../kv/keys.ts";
 
 export class AdminNotifierRepository {
-  constructor(private readonly db: DbContext) {}
+  constructor(private readonly kv: Storage) {}
 
   async register(chatId: number): Promise<void> {
     const ids = await this.getIds();
     if (ids.includes(chatId)) return;
     ids.push(chatId);
-    await this.db.kv.setItem(ADMIN_CHAT_IDS_KEY, ids);
+    await this.kv.setItem(ADMIN_CHAT_IDS_KEY, ids);
   }
 
   async getIds(): Promise<number[]> {
-    return (await this.db.kv.getItem<number[]>(ADMIN_CHAT_IDS_KEY)) ?? [];
+    return (await this.kv.getItem<number[]>(ADMIN_CHAT_IDS_KEY)) ?? [];
   }
 }

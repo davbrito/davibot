@@ -1,8 +1,10 @@
 images/
 .vscode/
 logs.txt
+deno-kv-export*.json
 .env
 .env.*
+!.env.example
 
 node_modules/
 
@@ -10,7 +12,6 @@ dist
 
 *.gen.ts
 
-restrictions.json
 manifest.gen.ts
 apis.gen/
 
@@ -19,3 +20,4 @@ apis.gen/
 kview/
 .cloudflare/
 .wrangler/
+.vercel/

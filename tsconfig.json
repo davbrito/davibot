@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noImplicitAny": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "paths": {
+      "$apis/*": ["./apis.gen/*"],
+      "$manifest": ["./manifest.gen.ts"],
+      "$interfaces/*": ["./src/interfaces/*"],
+      "$infrastructure/*": ["./src/infrastructure/*"],
+      "$application/*": ["./src/application/*"]
+    }
+  },
+  "include": ["src", "tasks", "test", "manifest.gen.ts"],
+  "exclude": ["node_modules", "dist"]
+}

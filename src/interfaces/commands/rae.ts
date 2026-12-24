@@ -1,4 +1,4 @@
-import type { CommandConfig } from "$infrastructure/commands.ts";
+import type { CommandConfig } from "../command-types.ts";
 import {
   raeCallbackQueryHandler,
   raeChosenInlineResultHandler,
@@ -6,15 +6,19 @@ import {
   raeInlineQueryHandler,
   raeMoreCallbackQueryHandler,
 } from "../handlers/rae.handler.tsx";
+import { RAE_CALLBACK, RAE_INLINE_PREFIX, RAE_MORE_CALLBACK } from "../helpers/rae-protocol.ts";
 
 export const config: CommandConfig = {
-  name: "rae",
+  name: RAE_CALLBACK,
   description: "Busca una palabra en la RAE",
-  setup: (bot) => {
-    bot.callbackQuery(/^rae-more (.+)$/, raeMoreCallbackQueryHandler);
-    bot.callbackQuery(/^rae (.+)$/, raeCallbackQueryHandler);
-    bot.command("rae", raeCommandHandler);
-    bot.inlineQuery(/rae (.+)/, raeInlineQueryHandler);
-    bot.chosenInlineResult(/^rae:(.+)$/, raeChosenInlineResultHandler);
+  command: raeCommandHandler,
+  setup(composer) {
+    composer.callbackQuery(new RegExp(`^${RAE_MORE_CALLBACK} (.+)$`), raeMoreCallbackQueryHandler);
+    composer.callbackQuery(new RegExp(`^${RAE_CALLBACK} (.+)$`), raeCallbackQueryHandler);
+    composer.inlineQuery(new RegExp(`${RAE_CALLBACK} (.+)`), raeInlineQueryHandler);
+    composer.chosenInlineResult(
+      new RegExp(`^${RAE_INLINE_PREFIX}(.+)$`),
+      raeChosenInlineResultHandler,
+    );
   },
 };

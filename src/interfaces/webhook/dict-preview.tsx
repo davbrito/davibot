@@ -1,5 +1,6 @@
 import { retrieveWordDefinitionUsecase } from "$application/usecases/retrieve-word-definition.usecase.tsx";
-import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import type { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { createRaeTelegramLink } from "$interfaces/helpers/rae-protocol.ts";
 import {
   createWordDefinitionResponse,
   createWordNotFoundResponse,
@@ -28,6 +29,7 @@ function page(content: ReactNode) {
  */
 export async function renderDictPreview(
   word: string | undefined,
+  getDb: () => DbContext,
 ): Promise<{ status: 200 | 400; html: string }> {
   if (!word) {
     return {
@@ -36,16 +38,15 @@ export async function renderDictPreview(
     };
   }
 
-  const result = await DbContext.use((db) =>
-    retrieveWordDefinitionUsecase({
-      db,
-      palabra: word,
-      botUserName: "test_bot",
-      acepcionIndex: 0,
-    })
-  );
+  const db = getDb();
+  const result = await retrieveWordDefinitionUsecase({
+    rae: db.rae,
+    palabra: word,
+    buildWordLink: (linkWord) => createRaeTelegramLink("test_bot", linkWord),
+    acepcionIndex: 0,
+  });
 
-  if (!result || result.sugerencias) {
+  if (!result || "sugerencias" in result) {
     const { content } = createWordNotFoundResponse(word, result?.sugerencias);
 
     return {
@@ -66,7 +67,7 @@ export async function renderDictPreview(
     };
   }
 
-  const { content } = createWordDefinitionResponse({
+  const content = createWordDefinitionResponse({
     word: result.word,
     etimologia: result.etimologia,
     definiciones: result.definiciones,
@@ -78,7 +79,7 @@ export async function renderDictPreview(
     html: page(
       <>
         {content}
-        {result.more && (
+        {result.more.length > 0 && (
           <div style={{ marginTop: "20px" }}>
             <dl>
               {result.more.map((item, index) => (
@@ -86,7 +87,9 @@ export async function renderDictPreview(
                   <dt>
                     <b>{item.title}</b>
                   </dt>
-                  {item.acepciones.map((acepcion, aindex) => <dd key={aindex}>{acepcion}</dd>)}
+                  {item.acepciones.map((acepcion, aindex) => (
+                    <dd key={aindex}>{acepcion}</dd>
+                  ))}
                 </Fragment>
               ))}
             </dl>
