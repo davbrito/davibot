@@ -11,9 +11,12 @@ const vercelConfig = JSON.parse(
   schedules: Record<string, { path: string; timezone: string }>;
 };
 
+const indexSource = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+
 describe("deployment contract", () => {
   it("matches the Vercel configuration", () => {
     expect(vercelConfig.regions).toContain(VERCEL_REGION);
+    expect(indexSource).toContain(`regions: ["${VERCEL_REGION}"]`);
 
     const schedule = vercelConfig.schedules["daily-xkcd"];
     expect(schedule?.path).toBe(XKCD_CRON_PATH);
