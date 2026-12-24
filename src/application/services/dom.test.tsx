@@ -30,7 +30,7 @@ describe("reformatNode", () => {
       </>,
     );
 
-    expect(html).toContain("<b>");
+    expect(html).toMatch(/<b>[\s\S]*<i>adjetivo<\/i>[\s\S]*casa[\s\S]*<\/b>/);
     expect(html).toContain("<i>adjetivo</i>");
     expect(html).toContain("<em>hola</em>");
     expect(html).toContain('<a href="/casa">casa</a>');

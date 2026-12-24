@@ -1,52 +1,49 @@
-import type { DbContext } from "$infrastructure/kv/dbcontext.ts";
-import { load } from "cheerio";
+import { load, type CheerioAPI } from "cheerio";
 import { Fragment } from "react";
 
-import { reformatNode, reformatNodeList } from "../services/dom.tsx";
+import { type ReformatNodeOptions, reformatNode, reformatNodeList } from "../services/dom.tsx";
 
 const ETIMOLOGY_SELECTOR = ".n2,.n3";
 const DEFINITION_ITEM_FOOTER_SELECTOR = ".c-definitions__item-footer";
 const TITLE_SELECTOR = ".c-page-header__title";
 const ACEPTION_SELECTOR = ".o-main__article";
 
+const DEFINITION_REFORMAT_OPTIONS = {
+  expandAbbreviations: false,
+  italicSelectors: ["abbr.c", ".h"],
+  boldSelectors: [".n_acep", ".u"],
+} satisfies ReformatNodeOptions;
+
+export interface WordSuggestion {
+  word: string;
+  label: string;
+}
+
+export interface WordHtmlProvider {
+  getWordHtml(word: string): Promise<{ url: string; html: string }>;
+}
+
 export async function retrieveWordDefinitionUsecase({
-  db,
+  rae,
   palabra,
-  botUserName,
+  buildWordLink,
   acepcionIndex,
 }: {
-  db: DbContext;
+  rae: WordHtmlProvider;
   palabra: string;
-  botUserName: string;
+  buildWordLink: (word: string) => string;
   acepcionIndex: number;
 }) {
-  const { url, html } = await db.rae.getWordHtml(palabra);
+  const { url, html } = await rae.getWordHtml(palabra);
   const $ = load(html);
 
   const resultados = $("#resultados");
-
   const acepciones = resultados.find(ACEPTION_SELECTOR).toArray();
-
   const acepcion = acepciones[acepcionIndex] || acepciones[0];
   const word = acepcion ? $(acepcion).find(TITLE_SELECTOR).first().text() : "";
 
   if (!acepcion || !word) {
-    const itemList = $(".item-list");
-    if (!itemList.length) return null;
-
-    return {
-      sugerencias: itemList
-        .find(".n1")
-        .toArray()
-        .map((sugerencia) => {
-          const link = $(sugerencia).find("a").first();
-          const word = link.attr("href")?.replace("/", "");
-          return {
-            word: word,
-            label: $(sugerencia).text(),
-          };
-        }),
-    };
+    return parseSuggestions($);
   }
 
   const definiciones = $(acepcion)
@@ -65,10 +62,7 @@ export async function retrieveWordDefinitionUsecase({
 
       itemFooter.find(".sin").each((_, x) => {
         const a = $("<a>");
-        const url = `https://t.me/${encodeURIComponent(
-          botUserName,
-        )}?text=${encodeURIComponent(`/rae ${$(x).text()}`)}`;
-        a.attr("href", url);
+        a.attr("href", buildWordLink($(x).text()));
 
         $(x).replaceWith(a);
         a.append(x);
@@ -77,25 +71,11 @@ export async function retrieveWordDefinitionUsecase({
       const footerNode = itemFooter[0];
       return (
         <Fragment key={index}>
-          {reformatNode(
-            definicion,
-            {
-              expandAbbreviations: false,
-              italicSelectors: ["abbr.c", ".h"],
-              boldSelectors: [".n_acep", ".u"],
-            },
-            $,
-          )}
+          {reformatNode(definicion, DEFINITION_REFORMAT_OPTIONS, $)}
           {footerNode && (
             <Fragment>
               {"\n"}
-              {reformatNode(
-                footerNode,
-                {
-                  expandAbbreviations: false,
-                },
-                $,
-              )}
+              {reformatNode(footerNode, { expandAbbreviations: false }, $)}
             </Fragment>
           )}
         </Fragment>
@@ -107,22 +87,12 @@ export async function retrieveWordDefinitionUsecase({
     .toArray()
     .map((node) => {
       const title = reformatNode(node, {}, $);
-      const acepciones = [];
+      const moreAcepciones = [];
 
-      for (const x of $(node).next().find(".m").toArray() ?? []) {
-        acepciones.push(
-          reformatNode(
-            x,
-            {
-              expandAbbreviations: false,
-              italicSelectors: ["abbr.c", ".h"],
-              boldSelectors: [".n_acep", ".u"],
-            },
-            $,
-          ),
-        );
+      for (const x of $(node).next().find(".m").toArray()) {
+        moreAcepciones.push(reformatNode(x, DEFINITION_REFORMAT_OPTIONS, $));
       }
-      return { title, acepciones };
+      return { title, acepciones: moreAcepciones };
     });
 
   const etimologiaNode = $(acepcion).find(ETIMOLOGY_SELECTOR).first();
@@ -134,9 +104,26 @@ export async function retrieveWordDefinitionUsecase({
     url,
     word,
     etimologia,
-    definiciones: definiciones,
+    definiciones,
     more,
-    hasMore: !!more.length,
-    acepciones: acepciones.map((acepcion) => $(acepcion).find(TITLE_SELECTOR).first().text() ?? ""),
+    acepciones: acepciones.map((node) => $(node).find(TITLE_SELECTOR).first().text()),
   };
+}
+
+function parseSuggestions($: CheerioAPI) {
+  const itemList = $(".item-list");
+  if (!itemList.length) return null;
+
+  const sugerencias: WordSuggestion[] = [];
+  for (const sugerencia of itemList.find(".n1").toArray()) {
+    const link = $(sugerencia).find("a").first();
+    const href = link.attr("href");
+    if (!href) continue;
+    sugerencias.push({
+      word: href.replace(/^\//, ""),
+      label: $(sugerencia).text(),
+    });
+  }
+
+  return { sugerencias };
 }

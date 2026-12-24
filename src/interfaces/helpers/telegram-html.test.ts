@@ -13,6 +13,8 @@ describe("truncateTelegramHtml", () => {
 
     expect(truncated.length).toBeLessThanOrEqual(200);
     expect(truncated).toContain("…");
+    expect(truncated).toContain("palabra");
+    expect(truncated).toContain("&amp;");
     expect(truncated).not.toMatch(/&(?!(?:amp|lt|gt|quot|#x27|#\d+);)/);
 
     for (const tag of ["b", "a"]) {

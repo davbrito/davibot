@@ -4,15 +4,19 @@ import { describe, expect, it } from "vitest";
 import { createTestDatabase } from "../../../test/database.ts";
 import { retrieveWordDefinitionUsecase } from "./retrieve-word-definition.usecase.tsx";
 
+function buildWordLink(word: string) {
+  return `https://t.me/test_bot?text=${encodeURIComponent(`/rae ${word}`)}`;
+}
+
 describe("retrieveWordDefinitionUsecase", () => {
   it("renders definitions, synonyms and links from an RAE fixture", async () => {
     const { db, storage } = createTestDatabase();
 
     try {
       const result = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "hola",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 0,
       });
 
@@ -23,7 +27,6 @@ describe("retrieveWordDefinitionUsecase", () => {
         url: "https://dle.rae.es/hola",
         word: "hola",
         acepciones: ["hola"],
-        hasMore: false,
         more: [],
         etimologia: null,
       });
@@ -32,7 +35,7 @@ describe("retrieveWordDefinitionUsecase", () => {
       const definitions = result.definiciones.map((node) => renderToStaticMarkup(<>{node}</>));
       expect(definitions[0]).toContain("<b>1.</b>  interj.  Usado como salutación familiar.");
       expect(definitions[0]).toContain("Sinónimos y afines");
-      expect(definitions[0]).toContain('href="https://t.me/test_bot?text=%2Frae%20');
+      expect(definitions[0]).toContain('href="https://t.me/test_bot?text=%2Frae%20ambolo"');
       expect(definitions[1]).toContain("<b>2.</b>  interj. poco usado");
       expect(definitions[2]).toContain("<b>3.</b>  interj. desusado");
     } finally {
@@ -45,9 +48,9 @@ describe("retrieveWordDefinitionUsecase", () => {
 
     try {
       const first = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "gato",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 0,
       });
 
@@ -56,20 +59,21 @@ describe("retrieveWordDefinitionUsecase", () => {
       }
       expect(first.word).toBe("gato1, gata");
       expect(first.acepciones).toEqual(["gato1, gata", "gato2", "gato3"]);
-      expect(first.hasMore).toBe(true);
       expect(first.more.length).toBeGreaterThan(0);
-      expect(renderToStaticMarkup(<>{first.more[0]?.title}</>).length).toBeGreaterThan(0);
-      expect(Array.isArray(first.more[0]?.acepciones)).toBe(true);
+      expect(renderToStaticMarkup(<>{first.more[0]?.title}</>)).toContain("ata el gato");
+      expect(renderToStaticMarkup(<>{first.more[1]?.title}</>)).toContain(
+        "buscar el gato en el garbanzal",
+      );
 
       const firstDefinition = renderToStaticMarkup(<>{first.definiciones[0]}</>);
       expect(firstDefinition).toContain("<b>1.a.</b>");
       expect(firstDefinition).toContain("Mamífero de la familia de los félidos");
-      expect(firstDefinition).toContain('href="https://t.me/test_bot?text=%2Frae%20');
+      expect(firstDefinition).toContain('href="https://t.me/test_bot?text=%2Frae%20cucho"');
 
       const second = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "gato",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 1,
       });
       if (!second || "sugerencias" in second) {
@@ -87,9 +91,9 @@ describe("retrieveWordDefinitionUsecase", () => {
 
     try {
       const result = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "asdfgh",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 0,
       });
       expect(result).toBeNull();
@@ -103,9 +107,9 @@ describe("retrieveWordDefinitionUsecase", () => {
 
     try {
       const result = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "casaa",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 0,
       });
 

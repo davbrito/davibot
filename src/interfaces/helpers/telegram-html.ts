@@ -1,4 +1,3 @@
-export const TELEGRAM_MESSAGE_LIMIT = 4096;
 export const TELEGRAM_SAFE_TEXT_LIMIT = 4000;
 
 const HTML_TOKEN_PATTERN = /<[^>]*>|&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);|[\s\S]/gu;

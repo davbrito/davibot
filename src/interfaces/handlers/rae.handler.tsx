@@ -1,9 +1,4 @@
 import { retrieveWordDefinitionUsecase } from "$application/usecases/retrieve-word-definition.usecase.tsx";
-import {
-  createInlineKeyboardPagination,
-  makeKeyboardCallbackQuery,
-  readKeyboardCallbackQuery,
-} from "$infrastructure/helpers/keyboard.ts";
 import { ignoreMessageNotModified } from "$infrastructure/helpers/telegram-errors.ts";
 import { searchDictionaryEntries } from "$infrastructure/repositories/rae-dictionary.repository.ts";
 import type {
@@ -17,6 +12,14 @@ import { InlineKeyboard } from "grammy";
 import { Fragment, type ReactNode } from "react";
 
 import type { AppContextType } from "../../context.ts";
+import {
+  RAE_CALLBACK,
+  RAE_MORE_CALLBACK,
+  createInlineKeyboardPagination,
+  createRaeTelegramLink,
+  makeKeyboardCallbackQuery,
+  readKeyboardCallbackQuery,
+} from "../helpers/rae-protocol.ts";
 import {
   createWordListInlineQueryResult,
   createWordNotFoundResponse,
@@ -47,7 +50,7 @@ export async function raeInlineQueryHandler(ctx: InlineQueryContext<AppContextTy
   await ctx.inlineQuery.answer(createWordListInlineQueryResult(items), {
     is_personal: false,
     button: !items.length
-      ? { text: "No se encontraron resultados", start_parameter: "rae" }
+      ? { text: "No se encontraron resultados", start_parameter: RAE_CALLBACK }
       : undefined,
   });
 }
@@ -67,6 +70,47 @@ export async function raeChosenInlineResultHandler(
   });
 }
 
+async function fetchWordDefinition(ctx: AppContextType, palabra: string, acepcionIndex: number) {
+  return await retrieveWordDefinitionUsecase({
+    rae: ctx.db.rae,
+    palabra,
+    buildWordLink: (linkWord) => createRaeTelegramLink(ctx.me.username ?? "", linkWord),
+    acepcionIndex,
+  });
+}
+
+async function replyNotFound(
+  ctx: AppContextType,
+  palabra: string,
+  sugerencias?: Parameters<typeof createWordNotFoundResponse>[1],
+) {
+  const response = createWordNotFoundResponse(palabra, sugerencias);
+
+  await ctx.replyWithReact(response.content, {
+    reply_markup: response.markup,
+    reply_to_message_id: ctx.message?.message_id,
+  });
+}
+
+async function loadWordDefinition(
+  ctx: AppContextType,
+  palabra: string | undefined,
+  acepcionIndex: number,
+) {
+  if (!palabra) {
+    await ctx.reply("Por favor, introduce una palabra");
+    return null;
+  }
+
+  const result = await fetchWordDefinition(ctx, palabra, acepcionIndex);
+  if (!result || "sugerencias" in result) {
+    await replyNotFound(ctx, palabra, result?.sugerencias);
+    return null;
+  }
+
+  return { result, palabra };
+}
+
 async function replyWithWord({
   ctx,
   palabra,
@@ -82,27 +126,9 @@ async function replyWithWord({
   edit?: boolean;
   editInlineMessageId?: string;
 }) {
-  if (!palabra) {
-    await ctx.reply("Por favor, introduce una palabra");
-    return;
-  }
-
-  const result = await retrieveWordDefinitionUsecase({
-    db: ctx.db,
-    palabra,
-    botUserName: ctx.me.username ?? "",
-    acepcionIndex,
-  });
-
-  if (!result || result.sugerencias) {
-    const response = createWordNotFoundResponse(palabra, result?.sugerencias);
-
-    await ctx.replyWithReact(response.content, {
-      reply_markup: response.markup,
-      reply_to_message_id: ctx.message?.message_id,
-    });
-    return;
-  }
+  const loaded = await loadWordDefinition(ctx, palabra, acepcionIndex);
+  if (!loaded) return;
+  const { result, palabra: wordQuery } = loaded;
 
   const { word, definiciones, etimologia, url, more, acepciones } = result;
 
@@ -124,9 +150,9 @@ async function replyWithWord({
     acepciones.forEach((acepcion, index) => {
       reply_markup!.text(
         `${acepcion}${index === acepcionIndex ? " ✅" : ""}`,
-        makeKeyboardCallbackQuery("rae", {
+        makeKeyboardCallbackQuery(RAE_CALLBACK, {
           acepcion: index,
-          palabra: palabra,
+          palabra: wordQuery,
           edit: true,
         }),
       );
@@ -138,9 +164,9 @@ async function replyWithWord({
     reply_markup.row();
     reply_markup = reply_markup.text(
       "Ver más",
-      makeKeyboardCallbackQuery("rae-more", {
+      makeKeyboardCallbackQuery(RAE_MORE_CALLBACK, {
         acepcion: acepcionIndex,
-        palabra,
+        palabra: wordQuery,
       }),
     );
   }
@@ -149,9 +175,9 @@ async function replyWithWord({
     const pagination = createInlineKeyboardPagination(
       acepcionIndex,
       definitionPage,
-      palabra,
+      wordQuery,
       definitionPages.length,
-      { command: "rae", back: false },
+      { back: false },
     );
     if (reply_markup) {
       reply_markup.inline_keyboard.push(...pagination.inline_keyboard);
@@ -195,35 +221,26 @@ async function replyMore(
   palabra: string | undefined,
   isEdit: boolean,
 ) {
-  if (!palabra) {
-    await ctx.reply("Por favor, introduce una palabra");
-    return;
-  }
-
-  const result = await retrieveWordDefinitionUsecase({
-    db: ctx.db,
-    palabra,
-    botUserName: ctx.me.username ?? "",
-    acepcionIndex,
-  });
-
-  if (!result) {
-    await ctx.reply("No se ha encontrado la palabra");
-    return;
-  }
+  const loaded = await loadWordDefinition(ctx, palabra, acepcionIndex);
+  if (!loaded) return;
+  const { result, palabra: wordQuery } = loaded;
 
   const { more } = result;
-
-  const pageCount = Math.ceil((more?.length ?? 0) / PAGE_SIZE);
-
-  const inline_keyboard = createInlineKeyboardPagination(acepcionIndex, page, palabra, pageCount);
+  const pageCount = Math.ceil(more.length / PAGE_SIZE);
+  const safePage = Math.min(Math.max(page, 0), Math.max(pageCount - 1, 0));
+  const inline_keyboard = createInlineKeyboardPagination(
+    acepcionIndex,
+    safePage,
+    wordQuery,
+    pageCount,
+  );
 
   if (isEdit) {
     if (ctx.callbackQuery?.message) {
       await ignoreMessageNotModified(
         ctx.editMessageTextWithReact(
           ctx.callbackQuery.message,
-          <MoreContent more={more} page={page} pageCount={pageCount} />,
+          <MoreContent more={more} page={safePage} pageCount={pageCount} />,
           {
             parse_mode: "HTML",
             reply_markup: inline_keyboard,
@@ -233,7 +250,7 @@ async function replyMore(
       );
     }
   } else {
-    await ctx.replyWithReact(<MoreContent more={more} page={page} pageCount={pageCount} />, {
+    await ctx.replyWithReact(<MoreContent more={more} page={safePage} pageCount={pageCount} />, {
       reply_to_message_id: ctx.callbackQuery?.message?.message_id,
       link_preview_options: { is_disabled: true },
       reply_markup: inline_keyboard,
@@ -246,12 +263,10 @@ const MoreContent = ({
   page,
   pageCount,
 }: {
-  more:
-    | {
-        title: ReactNode;
-        acepciones: ReactNode[];
-      }[]
-    | undefined;
+  more: {
+    title: ReactNode;
+    acepciones: ReactNode[];
+  }[];
   page: number;
   pageCount: number;
 }) => {
@@ -259,7 +274,7 @@ const MoreContent = ({
   const end = start + PAGE_SIZE;
   return (
     <>
-      {more?.slice(start, end)?.map(({ title, acepciones }, index) => (
+      {more.slice(start, end).map(({ title, acepciones }, index) => (
         <Fragment key={index}>
           <b>{title}</b>
           {acepciones.map((acepcion, aindex) => (

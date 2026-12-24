@@ -2,6 +2,10 @@ import { InlineKeyboard } from "grammy";
 import { range } from "iteretijs";
 import { z } from "zod";
 
+export const RAE_CALLBACK = "rae";
+export const RAE_MORE_CALLBACK = "rae-more";
+export const RAE_INLINE_PREFIX = `${RAE_CALLBACK}:`;
+
 const paramsSchema = z.object({
   acepcion: z.coerce.number().int().min(0).default(0),
   pagina: z.coerce.number().int().min(0).default(0),
@@ -9,19 +13,20 @@ const paramsSchema = z.object({
   edit: z.stringbool().default(false),
 });
 
+export function createRaeTelegramLink(botUserName: string, word: string) {
+  return `https://t.me/${encodeURIComponent(botUserName)}?text=${encodeURIComponent(
+    `/${RAE_CALLBACK} ${word}`,
+  )}`;
+}
+
 export function createInlineKeyboardPagination(
   acepcionIndex: number,
   page: number,
   palabra: string,
   pageCount: number,
-  {
-    command = "rae-more",
-    back = true,
-  }: {
-    command?: string;
-    back?: boolean;
-  } = {},
+  { back = true }: { back?: boolean } = {},
 ) {
+  const command = back ? RAE_MORE_CALLBACK : RAE_CALLBACK;
   const inline_keyboard = new InlineKeyboard();
   if (pageCount > 1) {
     if (page > 0) {
@@ -68,7 +73,7 @@ export function createInlineKeyboardPagination(
     inline_keyboard.row();
     inline_keyboard.text(
       "Volver",
-      makeKeyboardCallbackQuery("rae", {
+      makeKeyboardCallbackQuery(RAE_CALLBACK, {
         palabra,
         acepcion: acepcionIndex,
         edit: true,
@@ -108,5 +113,3 @@ export function makeKeyboardCallbackQuery(
 export function readKeyboardCallbackQuery(text: string) {
   return paramsSchema.parse(Object.fromEntries(new URLSearchParams(text)));
 }
-
-export type KeyboardParams = z.infer<typeof paramsSchema>;

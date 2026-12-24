@@ -9,15 +9,19 @@ import {
 } from "./rae-response.helper.tsx";
 import { TELEGRAM_SAFE_TEXT_LIMIT } from "./telegram-html.ts";
 
+function buildWordLink(word: string) {
+  return `https://t.me/test_bot?text=${encodeURIComponent(`/rae ${word}`)}`;
+}
+
 describe("paginateWordDefinitionResponse", () => {
   it("keeps short definitions in a single page matching the regular response", async () => {
     const { db, storage } = createTestDatabase();
 
     try {
       const result = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "hola",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 0,
       });
       if (!result || "sugerencias" in result) throw new Error("expected definition result");
@@ -32,7 +36,7 @@ describe("paginateWordDefinitionResponse", () => {
           etimologia: result.etimologia,
           definiciones: result.definiciones,
           url: result.url,
-        }).content,
+        }),
       );
 
       expect(pages).toEqual([expected]);
@@ -46,9 +50,9 @@ describe("paginateWordDefinitionResponse", () => {
 
     try {
       const result = await retrieveWordDefinitionUsecase({
-        db,
+        rae: db.rae,
         palabra: "gato",
-        botUserName: "test_bot",
+        buildWordLink,
         acepcionIndex: 0,
       });
       if (!result || "sugerencias" in result) throw new Error("expected definition result");
@@ -65,6 +69,10 @@ describe("paginateWordDefinitionResponse", () => {
         expect(page).toContain('<a href="https://dle.rae.es/gato">Fuente: RAE</a>');
       }
       expect(pages.join("")).toContain("Mamífero de la familia de los félidos");
+      const rendered = pages.join("");
+      for (const definicion of result.definiciones) {
+        expect(rendered).toContain(renderToStaticMarkup(<>{definicion}</>));
+      }
     } finally {
       await storage.dispose();
     }

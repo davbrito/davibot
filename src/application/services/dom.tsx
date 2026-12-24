@@ -3,7 +3,7 @@ import type { AnyNode, Element } from "domhandler";
 import { Fragment } from "react";
 import type { ReactNode } from "react";
 
-interface ReformatNodeOptions {
+export interface ReformatNodeOptions {
   expandAbbreviations?: boolean;
   italicSelectors?: string[];
   boldSelectors?: string[];
