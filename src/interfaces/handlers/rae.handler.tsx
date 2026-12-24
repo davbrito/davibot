@@ -17,9 +17,9 @@ import { Fragment, type ReactNode } from "react";
 
 import type { AppContextType } from "../../context.ts";
 import {
-  createWordDefinitionResponse,
   createWordListInlineQueryResult,
   createWordNotFoundResponse,
+  paginateWordDefinitionResponse,
 } from "../helpers/rae-response.helper.tsx";
 
 export async function raeMoreCallbackQueryHandler(ctx: CallbackQueryContext<AppContextType>) {
@@ -30,8 +30,8 @@ export async function raeMoreCallbackQueryHandler(ctx: CallbackQueryContext<AppC
 }
 
 export async function raeCallbackQueryHandler(ctx: CallbackQueryContext<AppContextType>) {
-  const { palabra, acepcion, edit } = readKeyboardCallbackQuery(ctx.match[1] || "");
-  await replyWithWord({ ctx, palabra, acepcionIndex: acepcion, edit });
+  const { palabra, acepcion, pagina, edit } = readKeyboardCallbackQuery(ctx.match[1] || "");
+  await replyWithWord({ ctx, palabra, acepcionIndex: acepcion, page: pagina, edit });
   await ctx.callbackQuery.answer();
 }
 
@@ -70,12 +70,14 @@ async function replyWithWord({
   ctx,
   palabra,
   acepcionIndex,
+  page = 0,
   edit,
   editInlineMessageId,
 }: {
   ctx: AppContextType;
   palabra: string | undefined;
   acepcionIndex: number;
+  page?: number;
   edit?: boolean;
   editInlineMessageId?: string;
 }) {
@@ -102,6 +104,16 @@ async function replyWithWord({
   }
 
   const { word, definiciones, etimologia, url, more, acepciones } = result;
+
+  const definitionPages = paginateWordDefinitionResponse({
+    word,
+    etimologia,
+    definiciones,
+    url,
+    render: ctx.renderReactText,
+  });
+  const definitionPage = Math.min(Math.max(page, 0), definitionPages.length - 1);
+  const htmlContent = definitionPages[definitionPage]!;
 
   let reply_markup: InlineKeyboard | undefined;
 
@@ -132,20 +144,27 @@ async function replyWithWord({
     );
   }
 
-  const { content } = createWordDefinitionResponse({
-    word,
-    etimologia,
-    definiciones,
-    url,
-  });
-
-  const htmlContent = ctx.renderReactText(content);
+  if (definitionPages.length > 1) {
+    const pagination = createInlineKeyboardPagination(
+      acepcionIndex,
+      definitionPage,
+      palabra,
+      definitionPages.length,
+      { command: "rae", back: false },
+    );
+    if (reply_markup) {
+      reply_markup.inline_keyboard.push(...pagination.inline_keyboard);
+    } else {
+      reply_markup = pagination;
+    }
+  }
 
   const commonOptions = {
     parse_mode: "HTML",
     link_preview_options: {
       is_disabled: true,
     },
+    reply_markup,
   } as const;
 
   if (editInlineMessageId) {

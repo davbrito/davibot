@@ -14,13 +14,20 @@ export function createInlineKeyboardPagination(
   page: number,
   palabra: string,
   pageCount: number,
+  {
+    command = "rae-more",
+    back = true,
+  }: {
+    command?: string;
+    back?: boolean;
+  } = {},
 ) {
   const inline_keyboard = new InlineKeyboard();
   if (pageCount > 1) {
     if (page > 0) {
       inline_keyboard.text(
         "⬅️",
-        makeKeyboardCallbackQuery("rae-more", {
+        makeKeyboardCallbackQuery(command, {
           acepcion: acepcionIndex,
           pagina: page - 1,
           palabra,
@@ -35,7 +42,7 @@ export function createInlineKeyboardPagination(
       inline_keyboard.text(
         //   i === page ? `_${i + 1}_` : String(i + 1),
         i === page ? `${i + 1} ✅` : String(i + 1),
-        makeKeyboardCallbackQuery("rae-more", {
+        makeKeyboardCallbackQuery(command, {
           acepcion: acepcionIndex,
           pagina: i,
           palabra,
@@ -47,7 +54,7 @@ export function createInlineKeyboardPagination(
     if (page < pageCount - 1) {
       inline_keyboard.text(
         "➡️",
-        makeKeyboardCallbackQuery("rae-more", {
+        makeKeyboardCallbackQuery(command, {
           acepcion: acepcionIndex,
           pagina: page + 1,
           palabra,
@@ -57,15 +64,17 @@ export function createInlineKeyboardPagination(
     }
   }
 
-  inline_keyboard.row();
-  inline_keyboard.text(
-    "Volver",
-    makeKeyboardCallbackQuery("rae", {
-      palabra,
-      acepcion: acepcionIndex,
-      edit: true,
-    }),
-  );
+  if (back) {
+    inline_keyboard.row();
+    inline_keyboard.text(
+      "Volver",
+      makeKeyboardCallbackQuery("rae", {
+        palabra,
+        acepcion: acepcionIndex,
+        edit: true,
+      }),
+    );
+  }
 
   return inline_keyboard;
 }
