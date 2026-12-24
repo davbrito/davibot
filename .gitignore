@@ -12,7 +12,6 @@ dist
 
 *.gen.ts
 
-restrictions.json
 manifest.gen.ts
 apis.gen/
 

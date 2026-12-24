@@ -36,7 +36,6 @@
     "@octokit/core": "^7.0.8",
     "@std/fmt": "jsr:^1.0.10",
     "@std/random": "jsr:^0.1.5",
-    "@std/streams": "jsr:^1.2.0",
     "@upstash/redis": "^1.41.1",
     "@vercel/functions": "^4.0.5",
     "cheerio": "^1.2.0",
