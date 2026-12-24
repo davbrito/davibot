@@ -16,7 +16,7 @@ export function resolveRedisCredentials(): RedisCredentials | undefined {
   return { url, token };
 }
 
-function getRedisCredentials(): RedisCredentials {
+function requireRedisCredentials(): RedisCredentials {
   const credentials = resolveRedisCredentials();
   if (!credentials) {
     throw new Error(
@@ -27,40 +27,21 @@ function getRedisCredentials(): RedisCredentials {
   return credentials;
 }
 
-let redisClient: Redis | undefined;
+const credentials = requireRedisCredentials();
 
-/** Shared Upstash REST client for the RAE HTML cache. */
-export function getRedis(): Redis {
-  if (!redisClient) {
-    redisClient = new Redis(getRedisCredentials());
-  }
-  return redisClient;
-}
-
-let raeCache: RaeCache | undefined;
-
-/** Shared RAE cache wrapper around {@link getRedis}. */
-export function getRaeCache(): RaeCache {
-  return (raeCache ??= new RaeCache(getRedis()));
-}
-
-let storage: Storage | undefined;
+/** Shared RAE HTML cache on Upstash Redis. */
+export const raeCache = new RaeCache(new Redis(credentials));
 
 /**
  * Shared unstorage instance backed by Upstash Redis for bot info, sessions,
  * admin IDs and xkcd subscriptions.
  */
-export function getStorage(): Storage {
-  if (!storage) {
-    storage = createStorage({
-      driver: upstashDriver({
-        ...getRedisCredentials(),
-        scanCount: 1000,
-      }),
-    });
-  }
-  return storage;
-}
+export const storage: Storage = createStorage({
+  driver: upstashDriver({
+    ...credentials,
+    scanCount: 1000,
+  }),
+});
 
 export async function* listKVPairs<Value>(
   kv: Storage,

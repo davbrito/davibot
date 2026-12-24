@@ -1,4 +1,4 @@
-import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { type DbContext, db as defaultDb } from "$infrastructure/kv/dbcontext.ts";
 import { XKCD_LAST_RUN_KEY } from "$infrastructure/kv/keys.ts";
 
 import { XKCD_CRON_TIMEZONE } from "../../deployment.ts";
@@ -31,23 +31,16 @@ export function getCaracasDateString(date = new Date()): string {
  * (tracked in Redis via `cron:xkcd:last_run`) to avoid duplicate sends.
  */
 export async function runDailyXkcdJob(options: RunDailyXkcdOptions): Promise<DailyXkcdJobResult> {
-  const execute = async (db: DbContext): Promise<DailyXkcdJobResult> => {
-    const today = getCaracasDateString(options.now);
-    const lastRun = await db.kv.getItem<string>(XKCD_LAST_RUN_KEY);
+  const db = options.db ?? defaultDb;
+  const today = getCaracasDateString(options.now);
+  const lastRun = await db.kv.getItem<string>(XKCD_LAST_RUN_KEY);
 
-    if (!options.force && lastRun === today) {
-      return { ok: true, skipped: true, date: today };
-    }
-
-    const sent = await options.handler(db);
-    await db.kv.setItem(XKCD_LAST_RUN_KEY, today);
-
-    return { ok: true, skipped: false, date: today, sent };
-  };
-
-  if (options.db) {
-    return execute(options.db);
+  if (!options.force && lastRun === today) {
+    return { ok: true, skipped: true, date: today };
   }
 
-  return DbContext.use(execute);
+  const sent = await options.handler(db);
+  await db.kv.setItem(XKCD_LAST_RUN_KEY, today);
+
+  return { ok: true, skipped: false, date: today, sent };
 }

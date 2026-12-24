@@ -1,12 +1,9 @@
+import "dotenv/config";
 import { readFile } from "node:fs/promises";
 
-import { config } from "dotenv";
-
-import { DbContext } from "../src/infrastructure/kv/dbcontext.ts";
+import { db } from "../src/infrastructure/kv/dbcontext.ts";
 import { LEGACY_KV_EXPORT_FORMAT } from "../src/infrastructure/kv/legacy-export.ts";
 import { importLegacyKv, type LegacyKvEntry } from "../src/infrastructure/kv/legacy-import.ts";
-
-config({ quiet: true });
 
 const inputPath = process.argv[2];
 if (!inputPath) {
@@ -35,7 +32,6 @@ if (!Array.isArray(entries)) {
   );
 }
 
-const db = await DbContext.connect();
 try {
   const summary = await importLegacyKv(db, entries as LegacyKvEntry[]);
   console.log(

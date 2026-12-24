@@ -1,6 +1,6 @@
 import { HiSession } from "$application/services/hi-session.ts";
 import { createInitialSessionData, type SessionData } from "$application/services/session-data.ts";
-import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { type DbContext, db } from "$infrastructure/kv/dbcontext.ts";
 import type { InternalSessionData } from "$infrastructure/kv/session.ts";
 import { Composer, enhanceStorage, lazySession } from "grammy";
 import type { Context, LazySessionFlavor, StorageAdapter } from "grammy";
@@ -34,7 +34,7 @@ export class SessionManager {
     return await callback(session);
   }
 
-  static middleware(getDb: () => DbContext = () => DbContext.connect()): Composer<AppContextType> {
+  static middleware(getDb: () => DbContext = () => db): Composer<AppContextType> {
     // Composer#use returns the child composer, not `this`. Chaining
     // `.use(lazySession).use(...)` would return only the second middleware and
     // drop session loading/persistence, so attach both to the same composer.

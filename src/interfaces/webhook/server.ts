@@ -1,5 +1,5 @@
 import { notifyAdmin } from "$infrastructure/helpers/notify-admin.ts";
-import { DbContext } from "$infrastructure/kv/dbcontext.ts";
+import { db } from "$infrastructure/kv/dbcontext.ts";
 import { runDailyXkcdJob } from "$interfaces/jobs/controllers.ts";
 import { dailyXkcdJobHandler } from "$interfaces/jobs/handlers.ts";
 import { serve } from "@hono/node-server";
@@ -73,7 +73,7 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
   const cronSecret = options.cronSecret ?? CRON_SECRET;
   const debug = options.debug ?? debugEnabled;
   const resolveBot = options.getBot ?? initBot;
-  const clearCache = options.clearCache ?? (() => DbContext.use((db) => db.raeCache.clearCache()));
+  const clearCache = options.clearCache ?? (() => db.raeCache.clearCache());
   const runDailyXkcd =
     options.runDailyXkcd ??
     (() => runDailyXkcdJob({ handler: (db) => dailyXkcdJobHandler(db, getApi()) }));
@@ -138,9 +138,7 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
 
   if (debug) {
     app.get("/dict", async (c) => {
-      const { status, html } = await renderDictPreview(c.req.query("word"), () =>
-        DbContext.connect(),
-      );
+      const { status, html } = await renderDictPreview(c.req.query("word"), () => db);
       c.status(status);
       return c.html(html);
     });
@@ -152,7 +150,7 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
     waitUntil(
       notifyAdmin({
         api: getApi(),
-        adminNotifier: DbContext.connect().adminNotifier,
+        adminNotifier: db.adminNotifier,
         context: "HTTP server",
         error: err,
       }),

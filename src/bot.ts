@@ -8,7 +8,7 @@ import { generateUpdateMiddleware } from "telegraf-middleware-console-time";
 import { AUTHOR, BOT_TOKEN, runAsWebhook } from "./config.ts";
 import type { AppContextType } from "./context.ts";
 import { notifyAdmin } from "./infrastructure/helpers/notify-admin.ts";
-import { DbContext } from "./infrastructure/kv/dbcontext.ts";
+import { db } from "./infrastructure/kv/dbcontext.ts";
 import { withDb } from "./infrastructure/kv/middleware.ts";
 import { setupCommands } from "./interfaces/command-registry.ts";
 import { SessionManager } from "./session/sessions.ts";
@@ -48,7 +48,7 @@ export function initBot(): Promise<Bot<AppContextType>> {
 async function initializeBot() {
   let initialBotInfo: BotFullInfo | undefined;
   try {
-    initialBotInfo = await DbContext.use((db) => db.botInfo.get());
+    initialBotInfo = await db.botInfo.get();
   } catch (error) {
     console.warn("Failed to load cached botInfo from Redis:", error);
   }
@@ -63,7 +63,7 @@ async function initializeBot() {
     instance.use(generateUpdateMiddleware());
   }
 
-  const getDb = () => DbContext.connect();
+  const getDb = () => db;
 
   instance.use(
     withDb(getDb),
@@ -86,7 +86,7 @@ async function initializeBot() {
     waitUntil(
       notifyAdmin({
         api: error.ctx.api,
-        adminNotifier: error.ctx.db?.adminNotifier ?? DbContext.connect().adminNotifier,
+        adminNotifier: error.ctx.db?.adminNotifier ?? db.adminNotifier,
         context: "bot.catch",
         error,
       }),
@@ -96,7 +96,7 @@ async function initializeBot() {
   if (!instance.isInited()) {
     await instance.init();
     try {
-      await DbContext.use((db) => db.botInfo.set(instance.botInfo));
+      await db.botInfo.set(instance.botInfo);
     } catch (error) {
       console.warn("Failed to persist botInfo to Redis:", error);
     }

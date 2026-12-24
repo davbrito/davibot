@@ -6,7 +6,7 @@ import { XkcdSubscriptionRepository } from "../repositories/xkcd-subscription.re
 import { BotInfoRepository } from "./bot-info.ts";
 import type { RaeCache } from "./rae-cache.ts";
 import { SessionRepository } from "./session.ts";
-import { getRaeCache, getStorage } from "./storage.ts";
+import { raeCache, storage } from "./storage.ts";
 
 export class DbContext {
   readonly adminNotifier: AdminNotifierRepository;
@@ -25,12 +25,6 @@ export class DbContext {
     this.session = new SessionRepository(kv);
     this.xkcdSubscription = new XkcdSubscriptionRepository(kv);
   }
-
-  static connect() {
-    return new DbContext(getStorage(), getRaeCache());
-  }
-
-  static async use<T>(callback: (db: DbContext) => T | Promise<T>): Promise<T> {
-    return await callback(DbContext.connect());
-  }
 }
+
+export const db = new DbContext(storage, raeCache);
