@@ -5,6 +5,7 @@ import { DEBUG } from "../../config.ts";
 import type { AppContextType } from "../../context.ts";
 import { UpstreamUnavailableError } from "../../errors.ts";
 import { notifyAdmin } from "../../infrastructure/helpers/notify-admin.ts";
+import { isMessageNotModifiedError } from "../../infrastructure/helpers/telegram-errors.ts";
 
 export async function errorBoundary(error: BotError<AppContextType>, _next: NextFunction) {
   const { ctx } = error;
@@ -28,6 +29,10 @@ export async function errorBoundary(error: BotError<AppContextType>, _next: Next
     }
     return;
   }
+
+  // Telegram rejects edits where the text and keyboard are unchanged. This is
+  // a harmless no-op from repeated taps on the current pagination button.
+  if (isMessageNotModifiedError(error.error)) return;
 
   console.error("Error occurred:", error);
 

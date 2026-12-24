@@ -4,6 +4,7 @@ import {
   makeKeyboardCallbackQuery,
   readKeyboardCallbackQuery,
 } from "$infrastructure/helpers/keyboard.ts";
+import { ignoreMessageNotModified } from "$infrastructure/helpers/telegram-errors.ts";
 import { searchDictionaryEntries } from "$infrastructure/repositories/rae-dictionary.repository.ts";
 import type {
   CallbackQueryContext,
@@ -168,10 +169,14 @@ async function replyWithWord({
   } as const;
 
   if (editInlineMessageId) {
-    await ctx.api.editMessageTextInline(editInlineMessageId, htmlContent, commonOptions);
+    await ignoreMessageNotModified(
+      ctx.api.editMessageTextInline(editInlineMessageId, htmlContent, commonOptions),
+    );
   } else if (edit) {
     if (ctx.callbackQuery?.message) {
-      await ctx.callbackQuery.message.editText(htmlContent, commonOptions);
+      await ignoreMessageNotModified(
+        ctx.callbackQuery.message.editText(htmlContent, commonOptions),
+      );
     }
   } else {
     await ctx.reply(htmlContent, {
@@ -215,14 +220,16 @@ async function replyMore(
 
   if (isEdit) {
     if (ctx.callbackQuery?.message) {
-      await ctx.editMessageTextWithReact(
-        ctx.callbackQuery.message,
-        <MoreContent more={more} page={page} pageCount={pageCount} />,
-        {
-          parse_mode: "HTML",
-          reply_markup: inline_keyboard,
-          link_preview_options: { is_disabled: true },
-        },
+      await ignoreMessageNotModified(
+        ctx.editMessageTextWithReact(
+          ctx.callbackQuery.message,
+          <MoreContent more={more} page={page} pageCount={pageCount} />,
+          {
+            parse_mode: "HTML",
+            reply_markup: inline_keyboard,
+            link_preview_options: { is_disabled: true },
+          },
+        ),
       );
     }
   } else {
