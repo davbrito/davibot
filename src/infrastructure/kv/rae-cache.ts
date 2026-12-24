@@ -1,4 +1,5 @@
-const DEFAULT_PREFIX = "rae-cache";
+import { RAE_CACHE_PREFIX } from "./keys.ts";
+
 const CACHE_TTL_SECONDS = 86_400;
 const SCAN_COUNT = 1000;
 const UNLINK_BATCH_SIZE = 500;
@@ -23,7 +24,7 @@ function wordId(word: string): string {
 export class RaeCache {
   constructor(
     private readonly redis: RaeCacheRedis,
-    private readonly prefix = DEFAULT_PREFIX,
+    private readonly prefix = RAE_CACHE_PREFIX,
   ) {}
 
   #cacheKey(word: string): string {

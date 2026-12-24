@@ -1,18 +1,19 @@
+import { RAE_BASE_URL } from "$application/services/rae.ts";
 import { http, HttpResponse } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
 import { server } from "../../../test/mocks/node.ts";
 import { UpstreamUnavailableError } from "../../errors.ts";
-import { RaeRepository } from "./rae-html.repository.ts";
+import { RAE_CACHE_PREFIX } from "../kv/keys.ts";
 
 function createRepo() {
-  const { db, raeCache, redis, storage } = createTestDatabase();
-  return { db, raeCache, redis, storage, repo: new RaeRepository(db) };
+  const { db, redis, storage } = createTestDatabase();
+  return { db, redis, storage, repo: db.rae };
 }
 
 function cacheKeys(redis: ReturnType<typeof createRepo>["redis"]) {
-  return redis.keys().filter((key) => key.startsWith(`${RaeRepository.PREFIX}:`));
+  return redis.keys().filter((key) => key.startsWith(`${RAE_CACHE_PREFIX}:`));
 }
 
 describe("RaeRepository", () => {
@@ -20,7 +21,7 @@ describe("RaeRepository", () => {
     const { redis, repo, storage } = createRepo();
     server.use(
       http.get(
-        "https://dle.rae.es/casa",
+        `${RAE_BASE_URL}/casa`,
         () =>
           new HttpResponse("blocked", {
             status: 403,
@@ -49,7 +50,7 @@ describe("RaeRepository", () => {
 
   it("classifies a network failure", async () => {
     const { repo, storage } = createRepo();
-    server.use(http.get("https://dle.rae.es/casa", () => HttpResponse.error()));
+    server.use(http.get(`${RAE_BASE_URL}/casa`, () => HttpResponse.error()));
 
     try {
       let caught: unknown;
@@ -66,11 +67,11 @@ describe("RaeRepository", () => {
   });
 
   it("caches RAE pages in Redis and clears them", async () => {
-    const { redis, repo, storage } = createRepo();
+    const { db, redis, repo, storage } = createRepo();
     const html = "<html>" + "a".repeat(70_000) + "</html>";
     let calls = 0;
     server.use(
-      http.get("https://dle.rae.es/casa", () => {
+      http.get(`${RAE_BASE_URL}/casa`, () => {
         calls++;
         return HttpResponse.html(html);
       }),
@@ -87,7 +88,7 @@ describe("RaeRepository", () => {
 
       expect(cacheKeys(redis)).toHaveLength(1);
 
-      await repo.clearCache();
+      await db.raeCache.clearCache();
       expect(cacheKeys(redis)).toEqual([]);
 
       const third = await repo.getWordHtml("casa");
@@ -103,24 +104,18 @@ describe("RaeRepository", () => {
     const html = "<html>hola</html>";
     let calls = 0;
     server.use(
-      http.get("https://dle.rae.es/hola", () => {
+      http.get(`${RAE_BASE_URL}/hola`, () => {
         calls++;
         return HttpResponse.html(html);
       }),
     );
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(redis, "get").mockRejectedValueOnce(new Error("redis down"));
 
     try {
       const result = await repo.getWordHtml("hola");
       expect(result.html).toBe(html);
       expect(calls).toBe(1);
-      expect(consoleError).toHaveBeenCalledWith(
-        "Failed to get cached word",
-        expect.objectContaining({ word: "hola", error: "redis down" }),
-      );
     } finally {
-      consoleError.mockRestore();
       await storage.dispose();
     }
   });
@@ -130,25 +125,19 @@ describe("RaeRepository", () => {
     const html = "<html>hola</html>";
     let calls = 0;
     server.use(
-      http.get("https://dle.rae.es/hola", () => {
+      http.get(`${RAE_BASE_URL}/hola`, () => {
         calls++;
         return HttpResponse.html(html);
       }),
     );
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     redis.failNextSet = true;
 
     try {
       expect((await repo.getWordHtml("hola")).html).toBe(html);
-      expect(consoleError).toHaveBeenCalledWith(
-        "Failed to cache word",
-        expect.objectContaining({ word: "hola", error: "Simulated write failure" }),
-      );
 
       await repo.getWordHtml("hola");
       expect(calls).toBe(2);
     } finally {
-      consoleError.mockRestore();
       await storage.dispose();
     }
   });

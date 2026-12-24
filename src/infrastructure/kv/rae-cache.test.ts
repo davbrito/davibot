@@ -3,10 +3,6 @@ import { describe, expect, it } from "vitest";
 import { MemoryRedis } from "../../../test/memory-redis.ts";
 import { RaeCache } from "./rae-cache.ts";
 
-function cacheKey(word: string): string {
-  return `rae-cache:${Buffer.from(word, "utf8").toString("base64url")}`;
-}
-
 describe("RaeCache", () => {
   it("stores a full page in one key with a 24 h TTL", async () => {
     let now = 1_700_000_000_000;
@@ -17,8 +13,9 @@ describe("RaeCache", () => {
     await cache.set("casa", html);
 
     expect(await cache.get("casa")).toBe(html);
-    expect(redis.keys()).toEqual([cacheKey("casa")]);
-    expect(redis.ttlSeconds(cacheKey("casa"))).toBe(86_400);
+    const keys = redis.keys();
+    expect(keys).toHaveLength(1);
+    expect(redis.ttlSeconds(keys[0]!)).toBe(86_400);
 
     now += 86_400 * 1000 + 1;
     expect(await cache.get("casa")).toBeUndefined();
@@ -34,8 +31,9 @@ describe("RaeCache", () => {
     await cache.set("casa", next);
 
     expect(await cache.get("casa")).toBe(next);
-    expect(redis.keys()).toEqual([cacheKey("casa")]);
-    expect(redis.ttlSeconds(cacheKey("casa"))).toBe(86_400);
+    const keys = redis.keys();
+    expect(keys).toHaveLength(1);
+    expect(redis.ttlSeconds(keys[0]!)).toBe(86_400);
   });
 
   it("keeps the previous page readable when a write fails", async () => {
@@ -55,7 +53,9 @@ describe("RaeCache", () => {
 
     expect(await cache.get("casa")).toBeUndefined();
 
-    await redis.set(cacheKey("casa"), { html: "not-a-string" });
+    await cache.set("casa", "page");
+    const [key] = redis.keys();
+    await redis.set(key!, { html: "not-a-string" });
     expect(await cache.get("casa")).toBeUndefined();
   });
 

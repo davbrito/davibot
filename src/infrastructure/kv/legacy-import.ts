@@ -2,9 +2,7 @@ import destr from "destr";
 import type { StorageValue } from "unstorage";
 
 import type { DbContext } from "./dbcontext.ts";
-
-const RAE_CACHE_PREFIX = "rae-cache";
-const XKCD_SUBSCRIPTION_PREFIX = "xkcd_subscription:";
+import { RAE_CACHE_PREFIX, XKCD_SUBSCRIPTION_KEY, parseChatId } from "./keys.ts";
 
 export interface LegacyKvEntry {
   key: readonly unknown[];
@@ -28,7 +26,7 @@ function legacyKeyPart(part: unknown): string {
  * Converts a Deno KV key array into an unstorage key string. RAE HTML cache
  * entries have a 24 h TTL and are intentionally skipped during imports.
  */
-export function normalizeLegacyKey(key: readonly unknown[]): string | null {
+function normalizeLegacyKey(key: readonly unknown[]): string | null {
   if (!key.length) {
     throw new Error("Legacy Deno KV key must not be empty");
   }
@@ -38,11 +36,8 @@ export function normalizeLegacyKey(key: readonly unknown[]): string | null {
 }
 
 function xkcdChatId(key: readonly unknown[]): number | undefined {
-  if (key[0] !== "xkcd_subscription" || key.length !== 2) return undefined;
-  const raw = legacyKeyPart(key[1]);
-  if (!/^-?\d+$/.test(raw)) return undefined;
-  const chatId = Number(raw);
-  return Number.isSafeInteger(chatId) ? chatId : undefined;
+  if (key[0] !== XKCD_SUBSCRIPTION_KEY || key.length !== 2) return undefined;
+  return parseChatId(legacyKeyPart(key[1]));
 }
 
 /**
@@ -88,9 +83,7 @@ export async function importLegacyKv(
   }
 
   for (const [chatId, value] of subscriptions) {
-    const key = `${XKCD_SUBSCRIPTION_PREFIX}${chatId}`;
-    const existing = await db.kv.getItem<boolean>(key);
-    await db.kv.setItem(key, Boolean(existing) || value);
+    await db.xkcdSubscription.mergeSubscription(chatId, value);
   }
 
   return {

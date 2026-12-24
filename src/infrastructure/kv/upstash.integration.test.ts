@@ -4,10 +4,10 @@ import upstashDriver from "unstorage/drivers/upstash";
 import { describe, expect, it } from "vitest";
 
 import { RaeCache } from "./rae-cache.ts";
+import { resolveRedisCredentials } from "./storage.ts";
 
-const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-const enabled = process.env.RUN_UPSTASH_INTEGRATION === "1" && Boolean(url && token);
+const credentials = resolveRedisCredentials();
+const enabled = process.env.RUN_UPSTASH_INTEGRATION === "1" && credentials !== undefined;
 
 /**
  * Optional check against a real Upstash database:
@@ -16,10 +16,11 @@ const enabled = process.env.RUN_UPSTASH_INTEGRATION === "1" && Boolean(url && to
  */
 describe.skipIf(!enabled)("Upstash Redis integration", () => {
   it("persists through unstorage and replaces/clears RaeCache entries", async () => {
+    const { url, token } = credentials!;
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const redis = new Redis({ url: url!, token: token! });
+    const redis = new Redis({ url, token });
     const storage = createStorage({
-      driver: upstashDriver({ url: url!, token: token!, scanCount: 100 }),
+      driver: upstashDriver({ url, token, scanCount: 100 }),
     });
     const cache = new RaeCache(redis, `test:rae-cache:${suffix}`);
     const key = `test:kv:${suffix}`;

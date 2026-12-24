@@ -8,5 +8,5 @@ import { MemoryRedis } from "./memory-redis.ts";
 export function createTestDatabase(redis = new MemoryRedis()) {
   const storage = createStorage({ driver: memoryDriver() });
   const db = new DbContext(storage, new RaeCache(redis));
-  return { db, storage, redis, raeCache: db.raeCache };
+  return { db, storage, redis };
 }

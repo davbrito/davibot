@@ -1,7 +1,8 @@
 import type { Kv } from "@deno/kv";
 import type { StorageValue } from "unstorage";
 
-export const RAE_CACHE_PREFIX = "rae-cache";
+import { RAE_CACHE_PREFIX } from "./keys.ts";
+
 export const LEGACY_KV_EXPORT_FORMAT = "deno-kv-export-v1";
 
 export interface LegacyKvExportEntry {

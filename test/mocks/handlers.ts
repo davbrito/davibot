@@ -2,21 +2,23 @@ import { readFileSync } from "node:fs";
 
 import { http, HttpResponse } from "msw/http";
 
+import { RAE_BASE_URL } from "../../src/application/services/rae.ts";
+import { RAE_USER_AGENT } from "../../src/infrastructure/repositories/rae-web.ts";
+
 function fixture(name: string): string {
   return readFileSync(new URL(`../fixtures/rae/${name}.html`, import.meta.url), "utf8");
 }
 
 const isBrowserRequest = (request: Request) => {
-  const userAgent = request.headers.get("User-Agent") ?? "";
-  return userAgent.includes("Mozilla/5.0");
+  return request.headers.get("User-Agent") === RAE_USER_AGENT;
 };
 
 export const handlers = [
-  http.get("https://dle.rae.es/hola", () => HttpResponse.html(fixture("hola"))),
-  http.get("https://dle.rae.es/gato", () => HttpResponse.html(fixture("gato"))),
-  http.get("https://dle.rae.es/asdfgh", () => HttpResponse.html(fixture("asdfgh"))),
-  http.get("https://dle.rae.es/casaa", () => HttpResponse.html(fixture("sugerencias"))),
-  http.get("https://dle.rae.es/srv/keys", ({ request }) => {
+  http.get(`${RAE_BASE_URL}/hola`, () => HttpResponse.html(fixture("hola"))),
+  http.get(`${RAE_BASE_URL}/gato`, () => HttpResponse.html(fixture("gato"))),
+  http.get(`${RAE_BASE_URL}/asdfgh`, () => HttpResponse.html(fixture("asdfgh"))),
+  http.get(`${RAE_BASE_URL}/casaa`, () => HttpResponse.html(fixture("sugerencias"))),
+  http.get(`${RAE_BASE_URL}/srv/keys`, ({ request }) => {
     if (!isBrowserRequest(request)) {
       return new HttpResponse("blocked", { status: 403, statusText: "Forbidden" });
     }

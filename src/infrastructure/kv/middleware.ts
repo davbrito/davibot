@@ -6,10 +6,11 @@ export type DbFlavor<C extends Context> = C & {
   db: DbContext;
 };
 
-export function withDb<C extends Context>(): MiddlewareFn<DbFlavor<C>> {
+export function withDb<C extends Context>(
+  getDb: () => DbContext = () => DbContext.connect(),
+): MiddlewareFn<DbFlavor<C>> {
   return async (ctx, next) => {
-    using db = await DbContext.connect();
-    ctx.db = db;
+    ctx.db = getDb();
     return await next();
   };
 }

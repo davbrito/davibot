@@ -9,36 +9,28 @@ import { SessionRepository } from "./session.ts";
 import { getRaeCache, getStorage } from "./storage.ts";
 
 export class DbContext {
-  readonly adminNotifier = new AdminNotifierRepository(this);
-  readonly botInfo = new BotInfoRepository(this);
-  readonly rae = new RaeRepository(this);
-  readonly session = new SessionRepository(this);
-  readonly xkcdSubscription = new XkcdSubscriptionRepository(this);
+  readonly adminNotifier: AdminNotifierRepository;
+  readonly botInfo: BotInfoRepository;
+  readonly rae: RaeRepository;
+  readonly session: SessionRepository;
+  readonly xkcdSubscription: XkcdSubscriptionRepository;
 
   constructor(
     readonly kv: Storage,
     readonly raeCache: RaeCache,
-  ) {}
+  ) {
+    this.adminNotifier = new AdminNotifierRepository(kv);
+    this.botInfo = new BotInfoRepository(kv);
+    this.rae = new RaeRepository(raeCache);
+    this.session = new SessionRepository(kv);
+    this.xkcdSubscription = new XkcdSubscriptionRepository(kv);
+  }
 
-  static async connect() {
+  static connect() {
     return new DbContext(getStorage(), getRaeCache());
   }
 
   static async use<T>(callback: (db: DbContext) => T | Promise<T>): Promise<T> {
-    using db = await DbContext.connect();
-    return await callback(db);
-  }
-
-  [Symbol.dispose]() {
-    // Clients are cached at module scope and shared between requests.
-  }
-
-  async *listKVPairs<Value>(prefix: string) {
-    for await (const name of await this.kv.getKeys(prefix)) {
-      const value = await this.kv.getItem<Value>(name);
-      if (value != null) {
-        yield [name, value] as const;
-      }
-    }
+    return await callback(DbContext.connect());
   }
 }

@@ -4,23 +4,27 @@ import upstashDriver from "unstorage/drivers/upstash";
 
 import { RaeCache } from "./rae-cache.ts";
 
-interface RedisCredentials {
+export interface RedisCredentials {
   url: string;
   token: string;
 }
 
-function getRedisCredentials(): RedisCredentials {
+export function resolveRedisCredentials(): RedisCredentials | undefined {
   const url = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return undefined;
+  return { url, token };
+}
 
-  if (!url || !token) {
+function getRedisCredentials(): RedisCredentials {
+  const credentials = resolveRedisCredentials();
+  if (!credentials) {
     throw new Error(
       "Missing Upstash Redis credentials: set KV_REST_API_URL/KV_REST_API_TOKEN " +
         "(or UPSTASH_REDIS_REST_URL/UPSTASH_REDIS_REST_TOKEN)",
     );
   }
-
-  return { url, token };
+  return credentials;
 }
 
 let redisClient: Redis | undefined;
@@ -56,4 +60,16 @@ export function getStorage(): Storage {
     });
   }
   return storage;
+}
+
+export async function* listKVPairs<Value>(
+  kv: Storage,
+  prefix: string,
+): AsyncIterable<readonly [string, Value]> {
+  for await (const name of await kv.getKeys(prefix)) {
+    const value = await kv.getItem<Value>(name);
+    if (value != null) {
+      yield [name, value] as const;
+    }
+  }
 }

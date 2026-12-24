@@ -1,18 +1,13 @@
 import { HiSession } from "$application/services/hi-session.ts";
+import { createInitialSessionData, type SessionData } from "$application/services/session-data.ts";
 import { DbContext } from "$infrastructure/kv/dbcontext.ts";
 import type { InternalSessionData } from "$infrastructure/kv/session.ts";
 import { Composer, enhanceStorage, lazySession } from "grammy";
 import type { Context, LazySessionFlavor, StorageAdapter } from "grammy";
-import { z } from "zod";
 
 import type { AppContextType } from "../context.ts";
 
-const sessionDataSchema = z.looseObject({
-  hiRequestId: z.number().nullable(),
-  xkcdSubscription: z.boolean(),
-});
-
-export type SessionData = z.infer<typeof sessionDataSchema>;
+export type { SessionData };
 
 export type SessionManagerFlavor<C extends Context> = C &
   LazySessionFlavor<SessionData> & {
@@ -24,41 +19,30 @@ export class SessionManager {
 
   readonly hi = new HiSession(this);
 
-  static #getInitialData(): SessionData {
-    return { hiRequestId: null, xkcdSubscription: false };
-  }
-
   constructor(ctx: AppContextType) {
     this.#ctx = ctx;
   }
 
   async clean(): Promise<void> {
     const session = await this.#ctx.session;
-    Object.assign(session, SessionManager.#getInitialData());
+    Object.assign(session, createInitialSessionData());
   }
 
   async use<T>(callback: (session: SessionData) => T | Promise<T>): Promise<T> {
-    this.#ctx.session ??= SessionManager.#getInitialData();
+    this.#ctx.session ??= createInitialSessionData();
     const session = await this.#ctx.session;
     return await callback(session);
   }
 
-  async toggleXkcdSubscription(): Promise<boolean> {
-    const session = await this.#ctx.session;
-    session.xkcdSubscription = !session.xkcdSubscription;
-    this.#ctx.session = session;
-    return session.xkcdSubscription;
-  }
-
-  static middleware(): Composer<AppContextType> {
+  static middleware(getDb: () => DbContext = () => DbContext.connect()): Composer<AppContextType> {
     // Composer#use returns the child composer, not `this`. Chaining
     // `.use(lazySession).use(...)` would return only the second middleware and
     // drop session loading/persistence, so attach both to the same composer.
     const composer = new Composer<AppContextType>();
     composer.use(
       lazySession({
-        initial: () => this.#getInitialData(),
-        storage: enhanceStorage({ storage: new KvAdapter() }),
+        initial: () => createInitialSessionData(),
+        storage: enhanceStorage({ storage: new KvAdapter(getDb) }),
       }),
     );
     composer.use((ctx, next) => {
@@ -70,36 +54,37 @@ export class SessionManager {
 }
 
 class KvAdapter implements StorageAdapter<InternalSessionData> {
-  read(key: string): Promise<InternalSessionData | undefined> {
-    return DbContext.use((db) => db.session.getSessionRaw(key));
-  }
-  write(key: string, value: InternalSessionData): Promise<void> {
-    return DbContext.use((db) => db.session.setSession(key, value));
+  constructor(private readonly getDb: () => DbContext) {}
+
+  async read(key: string): Promise<InternalSessionData | undefined> {
+    return await this.getDb().session.getSessionRaw(key);
   }
 
-  delete(key: string): Promise<void> {
-    return DbContext.use((db) => db.session.deleteSession(key));
+  async write(key: string, value: InternalSessionData): Promise<void> {
+    await this.getDb().session.setSession(key, value);
   }
 
-  has(key: string): Promise<boolean> {
-    const result = DbContext.use((db) => db.session.getSessionRaw(key)).then(Boolean);
-    return result;
+  async delete(key: string): Promise<void> {
+    await this.getDb().session.deleteSession(key);
   }
+
+  async has(key: string): Promise<boolean> {
+    return (await this.read(key)) != null;
+  }
+
   async *readAllKeys(): AsyncIterable<string> {
-    using db = await DbContext.connect();
-    for await (const [key] of db.session.listSessionsRaw()) {
+    for await (const [key] of this.getDb().session.listSessionsRaw()) {
       yield key;
     }
   }
-  async *readAllValues(): AsyncIterable<InternalSessionData> {
-    using db = await DbContext.connect();
 
-    for await (const [_, value] of db.session.listSessionsRaw()) {
+  async *readAllValues(): AsyncIterable<InternalSessionData> {
+    for await (const [, value] of this.getDb().session.listSessionsRaw()) {
       yield value;
     }
   }
+
   async *readAllEntries(): AsyncIterable<[key: string, value: InternalSessionData]> {
-    using db = await DbContext.connect();
-    yield* db.session.listSessionsRaw();
+    yield* this.getDb().session.listSessionsRaw();
   }
 }
