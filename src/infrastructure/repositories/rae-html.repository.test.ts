@@ -1,20 +1,14 @@
+import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
+import { server } from "../../../test/msw.ts";
 import { UpstreamUnavailableError } from "../../errors.ts";
 import { RaeRepository } from "./rae-html.repository.ts";
 
 function createRepo() {
   const { db, raeCache, redis, storage } = createTestDatabase();
   return { db, raeCache, redis, storage, repo: new RaeRepository(db) };
-}
-
-function stubFetch(handler: () => Promise<Response>) {
-  const original = globalThis.fetch;
-  globalThis.fetch = handler as typeof fetch;
-  return () => {
-    globalThis.fetch = original;
-  };
 }
 
 function cacheKeys(redis: ReturnType<typeof createRepo>["redis"]) {
@@ -24,13 +18,15 @@ function cacheKeys(redis: ReturnType<typeof createRepo>["redis"]) {
 describe("RaeRepository", () => {
   it("classifies a RAE bot challenge", async () => {
     const { redis, repo, storage } = createRepo();
-    const restoreFetch = stubFetch(() =>
-      Promise.resolve(
-        new Response("blocked", {
-          status: 403,
-          statusText: "Forbidden",
-          headers: { "cf-mitigated": "challenge" },
-        }),
+    server.use(
+      http.get(
+        "https://dle.rae.es/casa",
+        () =>
+          new HttpResponse("blocked", {
+            status: 403,
+            statusText: "Forbidden",
+            headers: { "cf-mitigated": "challenge" },
+          }),
       ),
     );
 
@@ -47,14 +43,13 @@ describe("RaeRepository", () => {
       expect(error.challenge).toBe(true);
       expect(cacheKeys(redis)).toEqual([]);
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
 
   it("classifies a network failure", async () => {
     const { repo, storage } = createRepo();
-    const restoreFetch = stubFetch(() => Promise.reject(new TypeError("network down")));
+    server.use(http.get("https://dle.rae.es/casa", () => HttpResponse.error()));
 
     try {
       let caught: unknown;
@@ -66,7 +61,6 @@ describe("RaeRepository", () => {
       expect(caught).toBeInstanceOf(UpstreamUnavailableError);
       expect((caught as UpstreamUnavailableError).challenge).toBe(false);
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
@@ -75,10 +69,12 @@ describe("RaeRepository", () => {
     const { redis, repo, storage } = createRepo();
     const html = "<html>" + "a".repeat(70_000) + "</html>";
     let calls = 0;
-    const restoreFetch = stubFetch(() => {
-      calls++;
-      return Promise.resolve(new Response(html, { status: 200 }));
-    });
+    server.use(
+      http.get("https://dle.rae.es/casa", () => {
+        calls++;
+        return HttpResponse.html(html);
+      }),
+    );
 
     try {
       const first = await repo.getWordHtml("casa");
@@ -98,7 +94,6 @@ describe("RaeRepository", () => {
       expect(third.html).toBe(html);
       expect(calls).toBe(2);
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
@@ -107,10 +102,12 @@ describe("RaeRepository", () => {
     const { redis, repo, storage } = createRepo();
     const html = "<html>hola</html>";
     let calls = 0;
-    const restoreFetch = stubFetch(() => {
-      calls++;
-      return Promise.resolve(new Response(html, { status: 200 }));
-    });
+    server.use(
+      http.get("https://dle.rae.es/hola", () => {
+        calls++;
+        return HttpResponse.html(html);
+      }),
+    );
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(redis, "get").mockRejectedValueOnce(new Error("redis down"));
 
@@ -124,7 +121,6 @@ describe("RaeRepository", () => {
       );
     } finally {
       consoleError.mockRestore();
-      restoreFetch();
       await storage.dispose();
     }
   });
@@ -133,10 +129,12 @@ describe("RaeRepository", () => {
     const { redis, repo, storage } = createRepo();
     const html = "<html>hola</html>";
     let calls = 0;
-    const restoreFetch = stubFetch(() => {
-      calls++;
-      return Promise.resolve(new Response(html, { status: 200 }));
-    });
+    server.use(
+      http.get("https://dle.rae.es/hola", () => {
+        calls++;
+        return HttpResponse.html(html);
+      }),
+    );
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     redis.failNextSet = true;
 
@@ -151,7 +149,6 @@ describe("RaeRepository", () => {
       expect(calls).toBe(2);
     } finally {
       consoleError.mockRestore();
-      restoreFetch();
       await storage.dispose();
     }
   });

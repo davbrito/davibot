@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 
 import { retrieveWordDefinitionUsecase } from "$application/usecases/retrieve-word-definition.usecase.tsx";
+import { http, HttpResponse } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
+import { server } from "../../../test/msw.ts";
 import {
   createWordDefinitionResponse,
   paginateWordDefinitionResponse,
@@ -15,18 +17,10 @@ function fixture(name: string): string {
   return readFileSync(new URL(`../../../test/fixtures/rae/${name}.html`, import.meta.url), "utf8");
 }
 
-function stubHtml(html: string) {
-  const original = globalThis.fetch;
-  globalThis.fetch = (() => Promise.resolve(new Response(html, { status: 200 }))) as typeof fetch;
-  return () => {
-    globalThis.fetch = original;
-  };
-}
-
 describe("paginateWordDefinitionResponse", () => {
   it("keeps short definitions in a single page matching the regular response", async () => {
     const { db, storage } = createTestDatabase();
-    const restoreFetch = stubHtml(fixture("hola"));
+    server.use(http.get("https://dle.rae.es/hola", () => HttpResponse.html(fixture("hola"))));
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -52,14 +46,13 @@ describe("paginateWordDefinitionResponse", () => {
 
       expect(pages).toEqual([expected]);
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
 
   it("paginates a real word with many definitions under the Telegram limit", async () => {
     const { db, storage } = createTestDatabase();
-    const restoreFetch = stubHtml(fixture("gato"));
+    server.use(http.get("https://dle.rae.es/gato", () => HttpResponse.html(fixture("gato"))));
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -83,7 +76,6 @@ describe("paginateWordDefinitionResponse", () => {
       }
       expect(pages.join("")).toContain("Mamífero de la familia de los félidos");
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });

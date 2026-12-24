@@ -1,27 +1,21 @@
 import { readFileSync } from "node:fs";
 
+import { http, HttpResponse } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { createTestDatabase } from "../../../test/database.ts";
+import { server } from "../../../test/msw.ts";
 import { retrieveWordDefinitionUsecase } from "./retrieve-word-definition.usecase.tsx";
 
 function fixture(name: string): string {
   return readFileSync(new URL(`../../../test/fixtures/rae/${name}.html`, import.meta.url), "utf8");
 }
 
-function stubHtml(html: string) {
-  const original = globalThis.fetch;
-  globalThis.fetch = (() => Promise.resolve(new Response(html, { status: 200 }))) as typeof fetch;
-  return () => {
-    globalThis.fetch = original;
-  };
-}
-
 describe("retrieveWordDefinitionUsecase", () => {
   it("renders definitions, synonyms and links from an RAE fixture", async () => {
     const { db, storage } = createTestDatabase();
-    const restoreFetch = stubHtml(fixture("hola"));
+    server.use(http.get("https://dle.rae.es/hola", () => HttpResponse.html(fixture("hola"))));
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -51,14 +45,13 @@ describe("retrieveWordDefinitionUsecase", () => {
       expect(definitions[1]).toContain("<b>2.</b>  interj. poco usado");
       expect(definitions[2]).toContain("<b>3.</b>  interj. desusado");
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
 
   it("selects one of several acepciones and builds the 'more' list", async () => {
     const { db, storage } = createTestDatabase();
-    const restoreFetch = stubHtml(fixture("gato"));
+    server.use(http.get("https://dle.rae.es/gato", () => HttpResponse.html(fixture("gato"))));
 
     try {
       const first = await retrieveWordDefinitionUsecase({
@@ -95,14 +88,13 @@ describe("retrieveWordDefinitionUsecase", () => {
       expect(second.word).toBe("gato2");
       expect(second.definiciones.length).toBeGreaterThan(0);
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
 
   it("returns null when RAE has no entry", async () => {
     const { db, storage } = createTestDatabase();
-    const restoreFetch = stubHtml(fixture("asdfgh"));
+    server.use(http.get("https://dle.rae.es/asdfgh", () => HttpResponse.html(fixture("asdfgh"))));
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -113,14 +105,15 @@ describe("retrieveWordDefinitionUsecase", () => {
       });
       expect(result).toBeNull();
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
 
   it("returns suggestions from the item-list markup", async () => {
     const { db, storage } = createTestDatabase();
-    const restoreFetch = stubHtml(fixture("sugerencias"));
+    server.use(
+      http.get("https://dle.rae.es/casaa", () => HttpResponse.html(fixture("sugerencias"))),
+    );
 
     try {
       const result = await retrieveWordDefinitionUsecase({
@@ -137,7 +130,6 @@ describe("retrieveWordDefinitionUsecase", () => {
         ],
       });
     } finally {
-      restoreFetch();
       await storage.dispose();
     }
   });
