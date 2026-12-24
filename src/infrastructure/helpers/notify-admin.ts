@@ -1,8 +1,7 @@
 import manifest from "$manifest";
-import type { Api, Bot, RawApi } from "grammy";
+import type { Api, RawApi } from "grammy";
 
-import type { AppContextType } from "../../context.ts";
-import { DbContext } from "../kv/dbcontext.ts";
+import type { AdminNotifierRepository } from "../repositories/admin-notifier.repository.ts";
 
 const MAX_ERROR_LENGTH = 3500;
 
@@ -50,15 +49,21 @@ function truncate(str: string, max: number): string {
  * Fully resilient: safe to call even if fetching IDs fails, formatting fails,
  * or sending messages fails. Never throws.
  */
-export async function notifyAdmin(
-  api: Api<RawApi>,
-  context: string,
-  error: unknown,
-): Promise<void> {
+export async function notifyAdmin({
+  api,
+  adminNotifier,
+  context,
+  error,
+}: {
+  api: Api<RawApi>;
+  adminNotifier: Pick<AdminNotifierRepository, "getIds">;
+  context: string;
+  error: unknown;
+}): Promise<void> {
   try {
-    let ids: number[] = [];
+    let ids: number[];
     try {
-      ids = await DbContext.use((db) => db.adminNotifier.getIds());
+      ids = await adminNotifier.getIds();
     } catch (dbError) {
       console.error("Failed to retrieve admin chat IDs for notification", {
         error: errorDetails(dbError),
@@ -66,39 +71,16 @@ export async function notifyAdmin(
       return;
     }
 
-    if (!ids || ids.length === 0) return;
+    if (ids.length === 0) return;
 
     const errorMessage =
       error instanceof Error ? `${error.message}\n\n${error.stack ?? ""}` : String(error);
 
     const version = manifest.buildMetadata?.version ?? "?";
-    const header = `⚠️ *Bot Failure — ${context}*`;
     const body = truncate(errorMessage, MAX_ERROR_LENGTH);
-    const footer = `_v${version}_`;
+    const text = `⚠️ Bot Failure — ${context}\n\n${body}\n\nv${version}`;
 
-    const textMarkdown = `${header}\n\n${body}\n\n${footer}`;
-    const plainText = `⚠️ Bot Failure — ${context}\n\n${body}\n\nv${version}`;
-
-    const results = await Promise.allSettled(
-      ids.map(async (chatId) => {
-        try {
-          return await api.sendMessage(chatId, textMarkdown, {
-            parse_mode: "MarkdownV2",
-          });
-        } catch (markdownError) {
-          // If MarkdownV2 parsing fails (e.g. unescaped special characters in
-          // the error trace), fall back to plain text without parse_mode.
-          try {
-            return await api.sendMessage(chatId, plainText);
-          } catch (plainTextError) {
-            throw new AggregateError(
-              [markdownError, plainTextError],
-              `Failed to notify admin (chat ${chatId}): both MarkdownV2 and plain text were rejected`,
-            );
-          }
-        }
-      }),
-    );
+    const results = await Promise.allSettled(ids.map((chatId) => api.sendMessage(chatId, text)));
 
     for (const [index, result] of results.entries()) {
       if (result.status === "rejected") {
@@ -113,13 +95,4 @@ export async function notifyAdmin(
       error: errorDetails(err),
     });
   }
-}
-
-/** Convenience overload that accepts the bot object directly. */
-export async function notifyAdminFromBot(
-  bot: Bot<AppContextType>,
-  context: string,
-  error: unknown,
-) {
-  return await notifyAdmin(bot.api, context, error);
 }

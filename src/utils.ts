@@ -2,14 +2,9 @@ import { brightBlack, dim, green } from "@std/fmt/colors";
 import { waitUntil as vercelWaitUntil } from "@vercel/functions";
 import type { Bot } from "grammy";
 
-import { BOT_TOKEN } from "./config.ts";
 import type { AppContextType } from "./context.ts";
 
-export async function logStart(
-  bot: Bot<AppContextType>,
-  addr?: { hostname: string; port: number },
-) {
-  await bot.init();
+export function logStart(bot: Bot<AppContextType>, addr?: { hostname: string; port: number }) {
   console.log(
     brightBlack("Connected to telegram"),
     dim(green(`(@${bot.botInfo.username})`)),
@@ -44,8 +39,4 @@ export async function measureDuration<T>(promise: Promise<T>): Promise<T> {
     const duration = performance.now() - start;
     console.log(`Request took ${numberFormat.format(duration)}ms`);
   }
-}
-
-export function getFileUrl(file_path: string) {
-  return `https://api.telegram.org/file/bot${BOT_TOKEN}/${file_path}`;
 }

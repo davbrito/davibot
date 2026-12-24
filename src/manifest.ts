@@ -1,14 +1,6 @@
-import type { CommandConfig } from "$infrastructure/commands.ts";
-
-export interface CommandRestrictions {
-  allowed_users?: string[];
-}
+import type { CommandConfig } from "$interfaces/command-types.ts";
 
 type SetupFunction<T> = () => Promise<T> | T;
-
-export interface Restrictions {
-  commands: Record<string, CommandRestrictions>;
-}
 
 interface CommandModule {
   config: CommandConfig | CommandConfig[];
@@ -18,16 +10,5 @@ export interface ManifestSchema {
   commands: {
     [key: string]: SetupFunction<CommandModule>;
   };
-  restrictions?: Restrictions;
   buildMetadata?: Record<string, unknown>;
-}
-
-export async function resolveCommandConfig(
-  command: SetupFunction<CommandModule> | CommandModule,
-): Promise<CommandModule> {
-  if (typeof command === "function") {
-    return await command();
-  }
-
-  return command;
 }

@@ -18,10 +18,16 @@ export async function loaderMessage(
 
   const updateMessage = async (message: string, md?: boolean) => {
     if (!messagePromise) {
-      messagePromise = ctx.reply(message, {
+      const created = ctx.reply(message, {
         parse_mode: md ? "MarkdownV2" : undefined,
       });
-      await messagePromise;
+      messagePromise = created;
+      try {
+        await created;
+      } catch (error) {
+        messagePromise = null;
+        throw error;
+      }
       return;
     }
 
@@ -39,11 +45,11 @@ export async function loaderMessage(
   };
 
   try {
-    updateMessage(pending);
+    await updateMessage(pending);
     await cb();
-    deleteMessage();
+    await deleteMessage();
   } catch (exc) {
-    onError?.(exc);
+    onError(exc);
     let message = error;
 
     if (ctx.isOwner) {

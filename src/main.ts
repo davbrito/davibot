@@ -1,8 +1,7 @@
-import { initBot } from "$infrastructure/bot.ts";
-import { DbContext } from "$infrastructure/kv/dbcontext.ts";
 import { serveWebhook } from "$interfaces/webhook/server.ts";
 import type { Api, Bot, RawApi } from "grammy";
 
+import { initBot } from "./bot.ts";
 import { BOT_SECRET, runAsWebhook } from "./config.ts";
 import type { AppContextType } from "./context.ts";
 import { logStart } from "./utils.ts";
@@ -43,7 +42,6 @@ async function serveLongPolling(bot: Bot<AppContextType, Api<RawApi>>) {
     await bot.start({
       onStart: (info) => {
         console.log("Bot info:", info);
-        DbContext.use((db) => db.botInfo.set(info));
         logStart(bot);
       },
     });

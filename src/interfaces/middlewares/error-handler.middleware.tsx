@@ -1,7 +1,7 @@
 import type { BotError, NextFunction } from "grammy";
 import type { ReactNode } from "react";
 
-import { DEBUG } from "../../config.ts";
+import { debugEnabled } from "../../config.ts";
 import type { AppContextType } from "../../context.ts";
 import { UpstreamUnavailableError } from "../../errors.ts";
 import { notifyAdmin } from "../../infrastructure/helpers/notify-admin.ts";
@@ -15,7 +15,12 @@ export async function errorBoundary(error: BotError<AppContextType>, _next: Next
   // the admin. `RaeRepository` already logged the details; here we notify and
   // answer the user politely instead of with the generic failure message.
   if (error.error instanceof UpstreamUnavailableError) {
-    await notifyAdmin(ctx.api, "errorBoundary", error.error);
+    await notifyAdmin({
+      api: ctx.api,
+      adminNotifier: ctx.db.adminNotifier,
+      context: "errorBoundary",
+      error: error.error,
+    });
 
     if (ctx.message) {
       await ctx.replyWithReact(<UpstreamErrorMessage error={error.error} />);
@@ -26,6 +31,8 @@ export async function errorBoundary(error: BotError<AppContextType>, _next: Next
           show_alert: true,
         })
         .catch(() => {});
+    } else if (ctx.inlineQuery) {
+      await ctx.inlineQuery.answer([], { cache_time: 0 }).catch(() => {});
     }
     return;
   }
@@ -36,7 +43,12 @@ export async function errorBoundary(error: BotError<AppContextType>, _next: Next
 
   console.error("Error occurred:", error);
 
-  await notifyAdmin(ctx.api, "errorBoundary", error);
+  await notifyAdmin({
+    api: ctx.api,
+    adminNotifier: ctx.db.adminNotifier,
+    context: "errorBoundary",
+    error,
+  });
 
   // solo si es mensaje
   if (ctx.message) {
@@ -48,7 +60,7 @@ function UpstreamErrorMessage({ error }: { error: UpstreamUnavailableError }): R
   return (
     <>
       {"No he podido consultar la RAE ahora mismo. Vuelve a intentarlo en unos minutos."}
-      {DEBUG ? <pre>{error.message}</pre> : null}
+      {debugEnabled ? <pre>{error.message}</pre> : null}
     </>
   );
 }
@@ -59,7 +71,7 @@ function ErrorMessage({ error }: { error: unknown }): ReactNode {
       {"Your request could not be completed. Please try again later."}
       {"\n"}
       {"If the problem persists, please contact the bot owner."}
-      {DEBUG ? <pre>{(error as Error).message}</pre> : null}
+      {debugEnabled ? <pre>{(error as Error).message}</pre> : null}
     </>
   );
 }

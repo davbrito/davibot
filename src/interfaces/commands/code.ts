@@ -1,5 +1,4 @@
-import type { CommandConfig } from "$infrastructure/commands.ts";
-
+import type { CommandConfig } from "../command-types.ts";
 import codeCommandHandler from "../handlers/code.handler.tsx";
 
 export const config: CommandConfig = {
