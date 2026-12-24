@@ -1,10 +1,7 @@
-import type { IAuthService } from "$application/services/auth.service.ts";
-import { clearCacheUseCase } from "$application/usecases/clear-cache.usecase.ts";
-import { AuthServiceAdapter } from "$infrastructure/adapters/auth.adapter.ts";
-import { getApi, initBot } from "$infrastructure/bot.ts";
 import { notifyAdmin } from "$infrastructure/helpers/notify-admin.ts";
 import { DbContext } from "$infrastructure/kv/dbcontext.ts";
 import { runDailyXkcdJob } from "$interfaces/jobs/controllers.ts";
+import { dailyXkcdJobHandler } from "$interfaces/jobs/handlers.ts";
 import { serve } from "@hono/node-server";
 import { zValidator } from "@hono/zod-validator";
 import { green } from "@std/fmt/colors";
@@ -13,8 +10,10 @@ import { webhookCallback } from "grammy";
 import { type Context, Hono } from "hono";
 import z from "zod";
 
+import { getApi, initBot } from "../../bot.ts";
 import { BOT_SECRET, CRON_SECRET, debugEnabled } from "../../config.ts";
 import type { AppContextType } from "../../context.ts";
+import { XKCD_CRON_PATH } from "../../deployment.ts";
 import { logStart, measureDuration, waitUntil } from "../../utils.ts";
 import { renderDictPreview } from "./dict-preview.tsx";
 
@@ -23,38 +22,44 @@ export interface WebhookAppOptions {
   cronSecret?: string;
   debug?: boolean;
   getBot?: () => Promise<Bot<AppContextType>>;
-  clearCache?: (db: DbContext) => Promise<void>;
+  clearCache?: () => Promise<void>;
   runDailyXkcd?: () => Promise<unknown>;
+}
+
+function secretMatches(expected: string | undefined, actual: string | undefined): boolean {
+  return Boolean(expected) && actual === expected;
 }
 
 async function handleCacheFlush(
   secret: string,
   botSecret: string | undefined,
-  auth: IAuthService,
-  clearCache: (db: DbContext) => Promise<void>,
+  clearCache: () => Promise<void>,
 ) {
-  if (!botSecret || !auth.verify(secret)) {
+  if (!secretMatches(botSecret, secret)) {
     return Response.json({ error: "Invalid secret" }, { status: 403 });
   }
-  await DbContext.use(clearCache);
+  await clearCache();
   return Response.json({ ok: true });
 }
 
 async function handleSetWebhook(
   req: Request,
   botSecret: string | undefined,
-  auth: IAuthService,
   resolveBot: () => Promise<Bot<AppContextType>>,
 ) {
-  try {
-    const { url } = await req.json().then(z.object({ url: z.url() }).parse);
-    const secret = req.headers.get("x-webhook-secret") || "";
-    if (!botSecret || !auth.verify(secret)) {
-      return Response.json({ error: "Unauthorized" }, { status: 403 });
-    }
+  const secret = req.headers.get("x-webhook-secret") || "";
+  if (!secretMatches(botSecret, secret)) {
+    return Response.json({ error: "Unauthorized" }, { status: 403 });
+  }
 
+  const parsed = z.object({ url: z.url() }).safeParse(await req.json().catch(() => undefined));
+  if (!parsed.success) {
+    return Response.json({ error: "Invalid body" }, { status: 400 });
+  }
+
+  try {
     const bot = await resolveBot();
-    await bot.api.setWebhook(url, { secret_token: secret });
+    await bot.api.setWebhook(parsed.data.url, { secret_token: secret });
 
     return Response.json({ ok: true });
   } catch (error) {
@@ -68,22 +73,18 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
   const cronSecret = options.cronSecret ?? CRON_SECRET;
   const debug = options.debug ?? debugEnabled;
   const resolveBot = options.getBot ?? initBot;
-  const clearCache = options.clearCache ?? clearCacheUseCase;
-  const runDailyXkcd = options.runDailyXkcd ?? (() => runDailyXkcdJob());
-
-  const botAuth = new AuthServiceAdapter(botSecret ?? "");
-  const cronAuth = new AuthServiceAdapter(cronSecret ?? "");
+  const clearCache = options.clearCache ?? (() => DbContext.use((db) => db.raeCache.clearCache()));
+  const runDailyXkcd =
+    options.runDailyXkcd ??
+    (() => runDailyXkcdJob({ handler: (db) => dailyXkcdJobHandler(db, getApi()) }));
 
   let cachedUpdateHandler: ((c: Context) => Promise<Response>) | undefined;
 
-  const getUpdateHandler = async () => {
-    if (!botSecret) {
-      throw new Error("BOT_SECRET is required in webhook mode");
-    }
+  const getUpdateHandler = async (secretToken: string) => {
     if (!cachedUpdateHandler) {
       const bot = await resolveBot();
       const handleUpdate = webhookCallback(bot, "hono", {
-        secretToken: botSecret,
+        secretToken,
       });
       cachedUpdateHandler = (c: Context) => handleUpdate(c);
     }
@@ -95,15 +96,15 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
   app.use((_c, next) => measureDuration(next()));
 
   app.post("/cache/flush", zValidator("json", z.object({ secret: z.string() })), (c) =>
-    handleCacheFlush(c.req.valid("json").secret, botSecret, botAuth, clearCache),
+    handleCacheFlush(c.req.valid("json").secret, botSecret, clearCache),
   );
 
-  app.post("/webhook", (c) => handleSetWebhook(c.req.raw, botSecret, botAuth, resolveBot));
+  app.post("/webhook", (c) => handleSetWebhook(c.req.raw, botSecret, resolveBot));
 
-  app.get("/api/cron/xkcd", async (c) => {
+  app.get(XKCD_CRON_PATH, async (c) => {
     const authHeader = c.req.header("authorization") ?? "";
     const token = authHeader.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : "";
-    if (!cronSecret || !cronAuth.verify(token)) {
+    if (!secretMatches(cronSecret, token)) {
       return c.json({ error: "Unauthorized" }, 401);
     }
 
@@ -116,7 +117,7 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
       return c.json({ error: "BOT_SECRET is not configured" }, 500);
     }
 
-    const handleUpdate = await getUpdateHandler();
+    const handleUpdate = await getUpdateHandler(botSecret);
     const response = await handleUpdate(c);
 
     if (response.status === 401) {
@@ -137,7 +138,9 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
 
   if (debug) {
     app.get("/dict", async (c) => {
-      const { status, html } = await renderDictPreview(c.req.query("word"));
+      const { status, html } = await renderDictPreview(c.req.query("word"), () =>
+        DbContext.connect(),
+      );
       c.status(status);
       return c.html(html);
     });
@@ -146,7 +149,14 @@ export function createWebhookApp(options: WebhookAppOptions = {}) {
   app.notFound((c) => c.json({ error: "Not found" }, 404));
   app.onError((err, c) => {
     console.error("Internal server error", err);
-    waitUntil(notifyAdmin(getApi(), "HTTP server", err));
+    waitUntil(
+      notifyAdmin({
+        api: getApi(),
+        adminNotifier: DbContext.connect().adminNotifier,
+        context: "HTTP server",
+        error: err,
+      }),
+    );
     return c.text("Internal Server Error", 500);
   });
 
@@ -169,7 +179,7 @@ export async function serveWebhook(bot: Bot<AppContextType>, botSecret: string, 
         port,
       },
       (info) => {
-        void logStart(bot, { hostname: info.address, port: info.port });
+        logStart(bot, { hostname: info.address, port: info.port });
       },
     );
 

@@ -1,32 +1,7 @@
-import { Bot } from "grammy";
 import { describe, expect, it, vi } from "vitest";
 
-import type { AppContextType } from "../../context.ts";
+import { createTestBot } from "../../../test/telegram-bot.ts";
 import { createWebhookApp } from "./server.ts";
-
-function createTestBot() {
-  const bot = new Bot<AppContextType>("123:test", {
-    botInfo: {
-      id: 123,
-      is_bot: true,
-      first_name: "Davibot",
-      username: "davibot_test_bot",
-      can_join_groups: true,
-      can_read_all_group_messages: false,
-      supports_inline_queries: true,
-      can_connect_to_business: false,
-      has_main_web_app: false,
-      has_topics_enabled: false,
-      allows_users_to_create_topics: false,
-      supports_guest_queries: false,
-      needs_inline_query_location: false,
-      has_topic_sidebar: false,
-      can_manage_bots: false,
-      supports_join_request_queries: false,
-    },
-  });
-  return bot;
-}
 
 describe("createWebhookApp", () => {
   it("rejects unauthorized /api/cron/xkcd requests", async () => {
@@ -109,7 +84,28 @@ describe("createWebhookApp", () => {
       body: JSON.stringify({ update_id: 1 }),
     });
     expect(res.status).toBe(401);
-    expect(getBot).toHaveBeenCalledTimes(1);
+  });
+
+  it("dispatches authorized Telegram webhook updates", async () => {
+    const bot = createTestBot();
+    const handler = vi.fn(async () => {});
+    bot.use(handler);
+    const app = createWebhookApp({
+      botSecret: "bot-secret",
+      debug: false,
+      getBot: async () => bot,
+    });
+
+    const res = await app.request("/", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-bot-api-secret-token": "bot-secret",
+      },
+      body: JSON.stringify({ update_id: 1 }),
+    });
+    expect(res.status).toBe(200);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("rejects /cache/flush with invalid secret", async () => {
@@ -124,6 +120,66 @@ describe("createWebhookApp", () => {
       body: JSON.stringify({ secret: "wrong" }),
     });
     expect(res.status).toBe(403);
+  });
+
+  it("flushes the cache with the configured implementation", async () => {
+    const clearCache = vi.fn().mockResolvedValue(undefined);
+    const app = createWebhookApp({
+      botSecret: "bot-secret",
+      debug: false,
+      clearCache,
+    });
+
+    const res = await app.request("/cache/flush", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ secret: "bot-secret" }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(clearCache).toHaveBeenCalledTimes(1);
+  });
+
+  it("validates and sets the Telegram webhook", async () => {
+    const bot = createTestBot();
+    const setWebhook = vi.fn();
+    bot.api.config.use((prev, method, payload, signal) => {
+      if (method === "setWebhook") {
+        setWebhook(payload);
+        return Promise.resolve({ ok: true, result: true }) as ReturnType<typeof prev>;
+      }
+      return prev(method, payload, signal);
+    });
+    const app = createWebhookApp({
+      botSecret: "bot-secret",
+      debug: false,
+      getBot: async () => bot,
+    });
+
+    const unauthorized = await app.request("/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-webhook-secret": "wrong" },
+      body: JSON.stringify({ url: "https://example.com/hook" }),
+    });
+    expect(unauthorized.status).toBe(403);
+
+    const invalidBody = await app.request("/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-webhook-secret": "bot-secret" },
+      body: JSON.stringify({ url: "not-a-url" }),
+    });
+    expect(invalidBody.status).toBe(400);
+
+    const ok = await app.request("/webhook", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-webhook-secret": "bot-secret" },
+      body: JSON.stringify({ url: "https://example.com/hook" }),
+    });
+    expect(ok.status).toBe(200);
+    expect(setWebhook).toHaveBeenCalledWith({
+      url: "https://example.com/hook",
+      secret_token: "bot-secret",
+    });
   });
 
   it("hides /dict when debug is false and exposes it when debug is true", async () => {
