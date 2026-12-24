@@ -1,12 +1,11 @@
 import { RAE_CACHE_PREFIX } from "./keys.ts";
 
-const CACHE_TTL_SECONDS = 86_400;
 const SCAN_COUNT = 1000;
 const UNLINK_BATCH_SIZE = 500;
 
 export interface RaeCacheRedis {
   get<T>(key: string): Promise<T | null>;
-  set<T>(key: string, value: T, options?: { ex: number }): Promise<unknown>;
+  set<T>(key: string, value: T): Promise<unknown>;
   unlink(...keys: string[]): Promise<number>;
   scan(cursor: string, options: { match: string; count: number }): Promise<[string, string[]]>;
 }
@@ -19,7 +18,7 @@ function wordId(word: string): string {
  * RAE HTML cache on Upstash Redis.
  *
  * Redis values are large enough for full RAE pages, so each page is stored in
- * one key with a 24 h TTL. SET replaces the previous value atomically.
+ * one key without a TTL. SET replaces the previous value atomically.
  */
 export class RaeCache {
   constructor(
@@ -37,7 +36,7 @@ export class RaeCache {
   }
 
   async set(word: string, html: string): Promise<void> {
-    await this.redis.set(this.#cacheKey(word), html, { ex: CACHE_TTL_SECONDS });
+    await this.redis.set(this.#cacheKey(word), html);
   }
 
   async clearCache(): Promise<void> {

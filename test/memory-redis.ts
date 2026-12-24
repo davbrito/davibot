@@ -1,12 +1,6 @@
 import type { RaeCacheRedis } from "../src/infrastructure/kv/rae-cache.ts";
 
-interface StoredEntry {
-  raw: string;
-  expiresAt?: number;
-}
-
 interface MemoryRedisOptions {
-  now?: () => number;
   scanPageSize?: number;
 }
 
@@ -34,54 +28,36 @@ function matchesPattern(pattern: string, key: string): boolean {
 /**
  * Minimal in-memory stand-in for the Upstash Redis client surface used by
  * `RaeCache` and tests. It follows the SDK's default JSON serialization and
- * supports TTLs, scans with cursors and failing writes.
+ * supports scans with cursors and failing writes.
  */
 export class MemoryRedis implements RaeCacheRedis {
-  readonly #entries = new Map<string, StoredEntry>();
-  readonly #now: () => number;
+  readonly #entries = new Map<string, string>();
   readonly #scanPageSize?: number;
   failNextSet = false;
 
   constructor(options: MemoryRedisOptions = {}) {
-    this.#now = options.now ?? Date.now;
     this.#scanPageSize = options.scanPageSize;
   }
 
-  #read(key: string): StoredEntry | undefined {
-    const entry = this.#entries.get(key);
-    if (!entry) return undefined;
-    if (entry.expiresAt !== undefined && entry.expiresAt <= this.#now()) {
-      this.#entries.delete(key);
-      return undefined;
-    }
-    return entry;
-  }
-
   async get<T>(key: string): Promise<T | null> {
-    const entry = this.#read(key);
-    return entry ? (deserialize(entry.raw) as T) : null;
+    const raw = this.#entries.get(key);
+    return raw === undefined ? null : (deserialize(raw) as T);
   }
 
-  async set<T>(key: string, value: T, options?: { ex: number }): Promise<"OK"> {
+  async set<T>(key: string, value: T): Promise<"OK"> {
     if (this.failNextSet) {
       this.failNextSet = false;
       throw new Error("Simulated write failure");
     }
 
-    this.#entries.set(key, {
-      raw: serialize(value),
-      expiresAt: options?.ex !== undefined ? this.#now() + options.ex * 1000 : undefined,
-    });
+    this.#entries.set(key, serialize(value));
     return "OK";
   }
 
   async unlink(...keys: string[]): Promise<number> {
     let removed = 0;
     for (const key of keys) {
-      if (this.#read(key)) {
-        this.#entries.delete(key);
-        removed++;
-      }
+      if (this.#entries.delete(key)) removed++;
     }
     return removed;
   }
@@ -91,7 +67,6 @@ export class MemoryRedis implements RaeCacheRedis {
     options: { match: string; count: number },
   ): Promise<[string, string[]]> {
     const keys = [...this.#entries.keys()]
-      .filter((key) => this.#read(key) !== undefined)
       .filter((key) => matchesPattern(options.match, key))
       .sort();
     const start = Number.parseInt(cursor, 10) || 0;
@@ -102,13 +77,6 @@ export class MemoryRedis implements RaeCacheRedis {
   }
 
   keys(): string[] {
-    return [...this.#entries.keys()].filter((key) => this.#read(key) !== undefined).sort();
-  }
-
-  ttlSeconds(key: string): number | undefined {
-    const entry = this.#read(key);
-    if (!entry) return undefined;
-    if (entry.expiresAt === undefined) return -1;
-    return Math.ceil((entry.expiresAt - this.#now()) / 1000);
+    return [...this.#entries.keys()].sort();
   }
 }

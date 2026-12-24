@@ -4,22 +4,15 @@ import { MemoryRedis } from "../../../test/memory-redis.ts";
 import { RaeCache } from "./rae-cache.ts";
 
 describe("RaeCache", () => {
-  it("stores a full page in one key with a 24 h TTL", async () => {
-    let now = 1_700_000_000_000;
-    const redis = new MemoryRedis({ now: () => now });
+  it("stores a full page in one key without a TTL", async () => {
+    const redis = new MemoryRedis();
     const cache = new RaeCache(redis);
     const html = `<html>${"ñ".repeat(40_000)}</html>`;
 
     await cache.set("casa", html);
 
     expect(await cache.get("casa")).toBe(html);
-    const keys = redis.keys();
-    expect(keys).toHaveLength(1);
-    expect(redis.ttlSeconds(keys[0]!)).toBe(86_400);
-
-    now += 86_400 * 1000 + 1;
-    expect(await cache.get("casa")).toBeUndefined();
-    expect(redis.keys()).toEqual([]);
+    expect(redis.keys()).toHaveLength(1);
   });
 
   it("replaces a page in place", async () => {
@@ -31,9 +24,7 @@ describe("RaeCache", () => {
     await cache.set("casa", next);
 
     expect(await cache.get("casa")).toBe(next);
-    const keys = redis.keys();
-    expect(keys).toHaveLength(1);
-    expect(redis.ttlSeconds(keys[0]!)).toBe(86_400);
+    expect(redis.keys()).toHaveLength(1);
   });
 
   it("keeps the previous page readable when a write fails", async () => {

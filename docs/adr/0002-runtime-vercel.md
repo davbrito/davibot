@@ -18,7 +18,7 @@ En los spikes de la Fase 0 sobre Vercel Functions (Node.js) se validó que:
 - `dle.rae.es` responde `200` sin challenge desde `fra1` (Fráncfort), `cdg1` e `iad1`.
 - `cheerio` replica 13/13 fixtures reales de RAE con menor peso que alternativas DOM completas.
 - Upstash Redis (integración de Vercel en `fra1`) cubre `unstorage` (sesiones, admin IDs,
-  `bot-info`, suscripciones XKCD) y `RaeCache` (una clave por palabra con TTL de 24 h).
+  `bot-info`, suscripciones XKCD) y `RaeCache` (una clave por palabra, sin TTL).
 - El webhook de Telegram + `waitUntil` de `@vercel/functions` y Vercel Schedules (`America/Caracas`)
   operan dentro de los límites del plan Hobby.
 

@@ -24,7 +24,7 @@ function legacyKeyPart(part: unknown): string {
 
 /**
  * Converts a Deno KV key array into an unstorage key string. RAE HTML cache
- * entries have a 24 h TTL and are intentionally skipped during imports.
+ * entries are disposable and intentionally skipped during imports.
  */
 function normalizeLegacyKey(key: readonly unknown[]): string | null {
   if (!key.length) {
